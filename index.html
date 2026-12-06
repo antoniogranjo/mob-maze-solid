@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Mob Maze Solid" />
+    <meta name="theme-color" content="#060b10" />
+    <link rel="manifest" href="./manifest.json" />
+    <title>Mob Maze Solid v0.1 — Shadow Moses Edition</title>
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <div id="damage-vignette"></div>
+    <div id="scanlines"></div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="hidden">
+      <!-- Top Left: MGS Life Bar + Qubits + Sector -->
+      <div class="hud-top-left">
+        <div class="sector-tag">
+          <span id="hud-phase-name">FASE 1 · PACÍFICO</span>
+          <span id="hud-location" class="dim">SHADOW MOSES — HELIPUERTO</span>
+        </div>
+        <div class="life-row">
+          <span class="life-label">LIFE</span>
+          <div class="life-bar-outer">
+            <div id="hud-hp-fill" class="life-bar-fill"></div>
+          </div>
+          <span id="hud-hp-text" class="life-num">100</span>
+        </div>
+        <div class="plate-panel">
+          <div class="plate-header-row">
+            <span class="plate-icon"></span>
+            <span class="plate-label">PLACAS</span>
+            <span id="hud-plates" class="plate-count">0 / 8</span>
+            <span class="plate-goal-tag">PISA LAS 8</span>
+          </div>
+          <div id="hud-plate-pips" class="plate-pips">
+            <span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+        <div class="qubit-panel">
+          <span class="qubit-icon"></span>
+          <span class="qubit-label">QUBITS</span>
+          <span id="hud-qubits" class="qubit-count">0 / 10</span>
+        </div>
+        <div class="stats-mini">
+          <span>BAJAS: <strong id="hud-kills">0</strong></span>
+          <span>PUNTOS: <strong id="hud-score">0</strong></span>
+          <span>TIEMPO: <strong id="hud-time">00:00</strong></span>
+          <span id="hud-stance" class="stance-pill">DE PIE</span>
+        </div>
+      </div>
+
+      <!-- Top Right: Soliton Radar -->
+      <div class="hud-top-right">
+        <div id="radar-header" class="radar-header normal">
+          <span>SOLITON RADAR</span>
+          <span id="hud-alert-label">NORMAL</span>
+        </div>
+        <canvas id="radar-canvas" width="276" height="276"></canvas>
+        <div class="radar-legend">
+          <span><i class="dot orange"></i>Placa</span>
+          <span><i class="dot purple"></i>Qubit</span>
+          <span><i class="dot cyan"></i>Espada</span>
+          <span><i class="dot gold"></i>SOCOM</span>
+          <span><i class="dot red"></i>Mob</span>
+        </div>
+        <div id="hud-gamepad-pill" class="gamepad-pill">TECLADO + RATÓN</div>
+      </div>
+
+      <!-- Center Crosshair & Toast -->
+      <div id="crosshair" class="crosshair">
+        <span class="ch-h"></span>
+        <span class="ch-v"></span>
+        <span class="ch-dot"></span>
+      </div>
+      <div id="hud-toast" class="toast hidden"></div>
+
+      <!-- TABLET / IPAD MULTI-TOUCH CONTROLS OVERLAY -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <!-- Drag anywhere in right half to look / aim -->
+        <div id="touch-look-zone" class="touch-look-zone"></div>
+
+        <!-- Quick top buttons (Camera 1st/3rd + Pause) -->
+        <div class="touch-top-bar">
+          <button id="touch-btn-cam" class="touch-pill-btn" type="button">📷 1ª/3ª</button>
+          <button id="touch-btn-pause" class="touch-pill-btn" type="button">⏸ PAUSA</button>
+        </div>
+
+        <!-- Left thumb: Virtual Analog Joystick + Sigilo toggle -->
+        <div class="touch-left-cluster">
+          <div id="touch-joy-base" class="touch-joy-base">
+            <div class="touch-joy-ring"></div>
+            <div id="touch-joy-knob" class="touch-joy-knob"></div>
+          </div>
+          <button id="touch-btn-crouch" class="touch-small-btn" type="button">
+            <span class="tb-ico">🥷</span>
+            <span class="tb-lbl">SIGILO</span>
+          </button>
+        </div>
+
+        <!-- Right thumb: Minecraft Bedrock / Tactical Action Buttons -->
+        <div class="touch-right-cluster">
+          <div class="touch-sub-row">
+            <button id="touch-btn-reload" class="touch-small-btn" type="button">
+              <span class="tb-ico">🔄</span>
+              <span class="tb-lbl">REC</span>
+            </button>
+            <button id="touch-btn-ration" class="touch-small-btn" type="button">
+              <span class="tb-ico">🍱</span>
+              <span class="tb-lbl">CURAR</span>
+            </button>
+            <button id="touch-btn-aim" class="touch-small-btn" type="button">
+              <span class="tb-ico">🎯</span>
+              <span class="tb-lbl">MIRA</span>
+            </button>
+          </div>
+          <div class="touch-main-row">
+            <button id="touch-btn-jump" class="touch-med-btn" type="button">
+              <span class="tb-ico">⬆️</span>
+              <span class="tb-lbl">SALTAR</span>
+            </button>
+            <button id="touch-btn-attack" class="touch-big-btn" type="button">
+              <span class="tb-ico">⚔️</span>
+              <span class="tb-lbl">ATACAR</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Minecraft + MGS Hotbar -->
+      <div class="hud-bottom">
+        <div class="hotbar" id="hotbar">
+          <div class="hotbar-slot" data-slot="hands">
+            <span class="slot-key">1</span>
+            <span class="slot-icon">🥊</span>
+            <span class="slot-name">CQC</span>
+          </div>
+          <div class="hotbar-slot locked" data-slot="sword">
+            <span class="slot-key">2</span>
+            <span class="slot-icon">⚔️</span>
+            <span class="slot-name">ESPADA</span>
+          </div>
+          <div class="hotbar-slot locked" data-slot="socom">
+            <span class="slot-key">3</span>
+            <span class="slot-icon">🔫</span>
+            <span class="slot-name">SOCOM</span>
+            <span id="hud-ammo" class="slot-sub">--/--</span>
+          </div>
+          <div class="hotbar-slot" data-slot="ration">
+            <span class="slot-key">4</span>
+            <span class="slot-icon">🍱</span>
+            <span class="slot-name">RACIÓN</span>
+            <span id="hud-rations" class="slot-sub">x1</span>
+          </div>
+        </div>
+        <div id="hud-controls-bar" class="controls-bar"></div>
+      </div>
+    </div>
+
+    <!-- MAIN MENU OVERLAY -->
+    <div id="screen-menu" class="overlay">
+      <div class="menu-shell">
+        <div class="menu-left">
+          <div class="mgs-tag">TACTICAL BLOCK ESPIONAGE ACTION</div>
+          <h1 class="game-title">MOB MAZE <span>SOLID</span> <span class="version-badge">v0.1</span></h1>
+          <p class="game-subtitle">
+            Solid Snake (PSX · estilo Minecraft) en los laberintos pixelados de Shadow Moses.
+            <strong>Pisa las 8 placas de presión</strong> para superar cada fase mientras recoges
+            <strong>Qubits morados</strong>, la <strong>Espada</strong> y la <strong>Pistola SOCOM</strong>,
+            y sobrevives a Zombies, Creepers y Esqueletos.
+          </p>
+
+          <div class="phase-list-title">SELECCIONA PERSONAJE (LB / RB O CLIC)</div>
+          <div id="character-cards" class="character-cards"></div>
+
+          <div class="phase-list-title">SELECCIONA FASE (D-PAD / FLECHAS + A / ENTER)</div>
+          <div id="phase-cards" class="phase-cards"></div>
+
+          <div class="menu-actions">
+            <button id="btn-start-phase" class="btn primary">INICIAR MISIÓN [A]</button>
+            <button id="btn-open-leaderboard" class="btn secondary">🏆 TOP 10 TIEMPOS</button>
+            <button id="btn-toggle-mute" class="btn secondary">AUDIO: ON</button>
+          </div>
+        </div>
+
+        <div class="menu-right">
+          <div id="menu-gamepad-status" class="xbox-banner">
+            <span class="xbox-led"></span>
+            <span id="menu-gamepad-text">Conecta un mando de Xbox por USB (o juega con Teclado + Ratón)</span>
+          </div>
+
+          <div class="controls-card">
+            <h3>CONTROLES MANDO XBOX (ESTILO MINECRAFT)</h3>
+            <div class="ctrl-grid">
+              <div><kbd>Stick Izq</kbd> Moverse</div>
+              <div><kbd>Stick Der</kbd> Cámara / Apuntar</div>
+              <div><kbd>A</kbd> Saltar / Aceptar</div>
+              <div><kbd>B</kbd> o <kbd>RS</kbd> Agacharse (Sigilo)</div>
+              <div><kbd>LS</kbd> Correr (Sprint)</div>
+              <div><kbd>RT</kbd> Atacar / Disparar SOCOM</div>
+              <div><kbd>LT</kbd> Mira Láser / Bloquear</div>
+              <div><kbd>LB / RB</kbd> Cambiar Arma</div>
+              <div><kbd>X</kbd> Recargar SOCOM</div>
+              <div><kbd>Y</kbd> Usar Ración (+Salud)</div>
+              <div><kbd>D-Pad ↑</kbd> Vista 1ª / 3ª Persona</div>
+              <div><kbd>Menu ☰</kbd> Pausa / Sensibilidad</div>
+            </div>
+            <div class="kb-hint">
+              <strong>Teclado + Ratón:</strong> WASD mover · Ratón mirar · Espacio saltar · Shift sigilo · Ctrl correr · Clic Izq atacar · Clic Der apuntar · 1-4 arma · R recargar · E ración · F5 cámara<br />
+              <strong>iPad / Tablet táctil:</strong> Joystick izq mover (arriba del todo corre) · Arrastrar derecha mirar · Botones táctiles y barra de armas tocable (o mando Xbox Bluetooth).
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CODEC BRIEFING OVERLAY -->
+    <div id="screen-briefing" class="overlay hidden">
+      <div class="codec-box">
+        <div class="codec-top">
+          <span class="codec-badge">CODEC · PTT</span>
+          <span id="codec-freq" class="codec-freq">CORONEL CAMPBELL · 140.85</span>
+        </div>
+        <div class="codec-body">
+          <div class="codec-portrait">
+            <canvas id="codec-face-canvas" class="portrait-face" width="64" height="64"></canvas>
+            <div id="codec-char-name" class="portrait-name">SNAKE</div>
+            <div class="portrait-bars">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="codec-text-wrap">
+            <h2 id="briefing-title">FASE 1 · PACÍFICO</h2>
+            <div id="briefing-location" class="briefing-loc">SHADOW MOSES — HELIPUERTO</div>
+            <p id="briefing-msg"></p>
+            <div id="briefing-meta" class="briefing-meta"></div>
+          </div>
+        </div>
+        <div class="codec-footer">
+          <button id="btn-briefing-back" class="btn secondary">VOLVER [B]</button>
+          <button id="btn-briefing-go" class="btn primary">DESPLEGAR AHORA [A]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="screen-pause" class="overlay hidden">
+      <div class="modal-box">
+        <h2>MISIÓN EN PAUSA</h2>
+        <p class="modal-sub">Ajustes de cámara y mando Xbox</p>
+        <div class="slider-row">
+          <label for="sens-slider">Sensibilidad Cámara / Stick: <strong id="sens-val">1.0x</strong></label>
+          <input id="sens-slider" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
+        </div>
+        <div class="slider-row">
+          <label for="music-vol-slider">Volumen Música: <strong id="music-vol-val">50%</strong></label>
+          <input id="music-vol-slider" type="range" min="0" max="1" step="0.05" value="0.5" />
+        </div>
+        <div class="slider-row">
+          <label for="touch-mode-select">📱 Controles táctiles (iPad / Tablet):</label>
+          <select id="touch-mode-select" class="music-select">
+            <option value="auto">AUTOMÁTICO (Activos en tablet/iPad)</option>
+            <option value="on">SIEMPRE ACTIVOS (Probar en PC)</option>
+            <option value="off">DESACTIVADOS</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn primary">CONTINUAR [A]</button>
+          <button id="btn-pause-restart" class="btn secondary">REINICIAR FASE</button>
+          <button id="btn-pause-mute" class="btn secondary">SILENCIAR AUDIO</button>
+          <button id="btn-pause-menu" class="btn danger">MENÚ PRINCIPAL [B]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PHASE CLEAR OVERLAY -->
+    <div id="screen-clear" class="overlay hidden">
+      <div class="modal-box modal-wide success">
+        <div class="mgs-tag">SECTOR COMPLETADO</div>
+        <h2 id="clear-title">¡FASE SUPERADA!</h2>
+        <div id="clear-stats" class="result-stats"></div>
+
+        <div id="clear-record-entry" class="record-entry hidden">
+          <div class="record-banner">🏆 ¡NUEVO RÉCORD TOP 10! INTRODUCE TU NOMBRE</div>
+          <form id="clear-record-form" class="record-form">
+            <input
+              id="clear-name-input"
+              type="text"
+              maxlength="14"
+              autocomplete="off"
+              placeholder="TU NOMBRE (EJ. SNAKE)"
+            />
+            <button type="submit" class="btn primary">GUARDAR [ENTER / A]</button>
+          </form>
+        </div>
+        <div id="clear-record-saved" class="record-saved hidden"></div>
+
+        <div class="lb-panel">
+          <div id="clear-lb-title" class="lb-title">TOP 10 MEJORES TIEMPOS</div>
+          <div id="clear-lb-body" class="lb-table-wrap"></div>
+        </div>
+
+        <div class="modal-actions row-actions">
+          <button id="btn-next-phase" class="btn primary">SIGUIENTE FASE [A]</button>
+          <button id="btn-clear-menu" class="btn secondary">MENÚ PRINCIPAL [B]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="screen-gameover" class="overlay hidden">
+      <div class="modal-box danger-box">
+        <div class="mgs-tag red">SEÑAL VITAL PERDIDA</div>
+        <h2 id="gameover-title" class="gameover-title">¡SNAKE? ¡SNAKE! ¡SNAAAAKE!</h2>
+        <p class="modal-sub">Has caído en los pasillos de Shadow Moses.</p>
+        <div id="gameover-stats" class="result-stats"></div>
+        <div class="modal-actions">
+          <button id="btn-retry" class="btn primary">REINTENTAR FASE [A]</button>
+          <button id="btn-gameover-menu" class="btn secondary">MENÚ PRINCIPAL [B]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VICTORY OVERLAY -->
+    <div id="screen-victory" class="overlay hidden">
+      <div class="modal-box modal-wide victory-box">
+        <div class="mgs-tag">MISIÓN CUMPLIDA · SHADOW MOSES</div>
+        <h2 id="victory-title">¡ERES UNA LEYENDA, SOLID SNAKE!</h2>
+        <p class="modal-sub">Has completado todas las fases de Mob Maze Solid.</p>
+        <div id="victory-stats" class="result-stats"></div>
+
+        <div id="victory-record-entry" class="record-entry hidden">
+          <div class="record-banner">🏆 ¡NUEVO RÉCORD TOP 10! INTRODUCE TU NOMBRE</div>
+          <form id="victory-record-form" class="record-form">
+            <input
+              id="victory-name-input"
+              type="text"
+              maxlength="14"
+              autocomplete="off"
+              placeholder="TU NOMBRE (EJ. SNAKE)"
+            />
+            <button type="submit" class="btn primary">GUARDAR [ENTER / A]</button>
+          </form>
+        </div>
+        <div id="victory-record-saved" class="record-saved hidden"></div>
+
+        <div class="lb-panel">
+          <div id="victory-lb-title" class="lb-title">TOP 10 MEJORES TIEMPOS</div>
+          <div id="victory-lb-body" class="lb-table-wrap"></div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-victory-menu" class="btn primary">VOLVER AL MENÚ [A]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOP 10 LEADERBOARD MODAL (FROM MAIN MENU) -->
+    <div id="screen-leaderboard" class="overlay hidden">
+      <div class="modal-box modal-wide">
+        <div class="mgs-tag">SHADOW MOSES · REGISTRO DE TIEMPOS</div>
+        <h2>🏆 TOP 10 MEJORES TIEMPOS</h2>
+        <p class="modal-sub">Menor tiempo por fase (D-Pad ←/→ o LB/RB para cambiar fase)</p>
+        <div id="lb-tabs" class="lb-tabs"></div>
+        <div id="menu-lb-body" class="lb-table-wrap"></div>
+        <div class="modal-actions" style="margin-top: 14px">
+          <button id="btn-close-leaderboard" class="btn secondary">VOLVER AL MENÚ [B]</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
