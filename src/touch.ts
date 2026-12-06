@@ -216,7 +216,9 @@ export class TouchController {
     this.btnReload.classList.toggle('dim', !opts.hasSocom);
     this.btnRation.classList.toggle('dim', opts.rations <= 0);
     this.btnAttack.innerHTML =
-      opts.activeSlot === 'socom'
+      opts.activeSlot === 'grenade'
+        ? '<span class="tb-ico">💣</span><span class="tb-lbl">GRANADA</span>'
+        : opts.activeSlot === 'socom'
         ? '<span class="tb-ico">🔫</span><span class="tb-lbl">DISPARAR</span>'
         : opts.activeSlot === 'sword'
         ? '<span class="tb-ico">⚔️</span><span class="tb-lbl">ESPADA</span>'

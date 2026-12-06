@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-title" content="Mob Maze Solid" />
     <meta name="theme-color" content="#060b10" />
     <link rel="manifest" href="./manifest.json" />
-    <title>Mob Maze Solid v0.1 — Shadow Moses Edition</title>
+    <title>Mob Maze Solid v0.2 — Shadow Moses Edition</title>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
@@ -34,6 +34,14 @@
           </div>
           <span id="hud-hp-text" class="life-num">100</span>
         </div>
+        <!-- Wolf Pet HP Bar (visible right beneath player LIFE when Wolf is bought!) -->
+        <div id="hud-wolf-row" class="life-row wolf-row hidden">
+          <span class="life-label wolf-label">🐺 LOBO</span>
+          <div class="life-bar-outer wolf-bar-outer">
+            <div id="hud-wolf-fill" class="life-bar-fill wolf-fill"></div>
+          </div>
+          <span id="hud-wolf-text" class="life-num">100</span>
+        </div>
         <div class="plate-panel">
           <div class="plate-header-row">
             <span class="plate-icon"></span>
@@ -50,6 +58,7 @@
           <span class="qubit-icon"></span>
           <span class="qubit-label">QUBITS</span>
           <span id="hud-qubits" class="qubit-count">0 / 10</span>
+          <span id="hud-wallet-pill" class="wallet-pill">CARTERA: 0</span>
         </div>
         <div class="stats-mini">
           <span>BAJAS: <strong id="hud-kills">0</strong></span>
@@ -71,7 +80,7 @@
           <span><i class="dot purple"></i>Qubit</span>
           <span><i class="dot cyan"></i>Espada</span>
           <span><i class="dot gold"></i>SOCOM</span>
-          <span><i class="dot red"></i>Mob</span>
+          <span><i class="dot blue"></i>Lobo</span>
         </div>
         <div id="hud-gamepad-pill" class="gamepad-pill">TECLADO + RATÓN</div>
       </div>
@@ -136,8 +145,9 @@
         </div>
       </div>
 
-      <!-- Bottom Minecraft + MGS Hotbar -->
+      <!-- Bottom Minecraft + MGS Hotbar + Bought 13s Shop Gadgets Bar -->
       <div class="hud-bottom">
+        <div id="hud-gadgets-bar" class="gadgets-bar hidden"></div>
         <div class="hotbar" id="hotbar">
           <div class="hotbar-slot" data-slot="hands">
             <span class="slot-key">1</span>
@@ -161,6 +171,12 @@
             <span class="slot-name">RACIÓN</span>
             <span id="hud-rations" class="slot-sub">x1</span>
           </div>
+          <div class="hotbar-slot locked hidden" data-slot="grenade" id="hotbar-grenade-slot">
+            <span class="slot-key">7</span>
+            <span class="slot-icon">💣</span>
+            <span class="slot-name">GRANADA</span>
+            <span id="hud-grenade-timer" class="slot-sub">13s</span>
+          </div>
         </div>
         <div id="hud-controls-bar" class="controls-bar"></div>
       </div>
@@ -171,7 +187,7 @@
       <div class="menu-shell">
         <div class="menu-left">
           <div class="mgs-tag">TACTICAL BLOCK ESPIONAGE ACTION</div>
-          <h1 class="game-title">MOB MAZE <span>SOLID</span> <span class="version-badge">v0.1</span></h1>
+          <h1 class="game-title">MOB MAZE <span>SOLID</span> <span class="version-badge">v0.2</span></h1>
           <p class="game-subtitle">
             Solid Snake (PSX · estilo Minecraft) en los laberintos pixelados de Shadow Moses.
             <strong>Pisa las 8 placas de presión</strong> para superar cada fase mientras recoges
@@ -187,7 +203,8 @@
 
           <div class="menu-actions">
             <button id="btn-start-phase" class="btn primary">INICIAR MISIÓN [A]</button>
-            <button id="btn-open-leaderboard" class="btn secondary">🏆 TOP 10 TIEMPOS</button>
+            <button id="btn-open-shop" class="btn shop-btn">🛒 TIENDA (<span id="menu-wallet-count">0</span> Q)</button>
+            <button id="btn-open-leaderboard" class="btn secondary">🏆 TOP 10</button>
             <button id="btn-toggle-mute" class="btn secondary">AUDIO: ON</button>
           </div>
         </div>
@@ -321,7 +338,7 @@
       <div class="modal-box danger-box">
         <div class="mgs-tag red">SEÑAL VITAL PERDIDA</div>
         <h2 id="gameover-title" class="gameover-title">¡SNAKE? ¡SNAKE! ¡SNAAAAKE!</h2>
-        <p class="modal-sub">Has caído en los pasillos de Shadow Moses.</p>
+        <p id="gameover-sub" class="modal-sub">Has caído en los pasillos de Shadow Moses.</p>
         <div id="gameover-stats" class="result-stats"></div>
         <div class="modal-actions">
           <button id="btn-retry" class="btn primary">REINTENTAR FASE [A]</button>
@@ -360,6 +377,28 @@
 
         <div class="modal-actions">
           <button id="btn-victory-menu" class="btn primary">VOLVER AL MENÚ [A]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- QUBIT SHOP MODAL -->
+    <div id="screen-shop" class="overlay hidden">
+      <div class="modal-box modal-wide shop-modal">
+        <div class="mgs-tag">ARSENAL TÁCTICO · TIENDA DE QUBITS</div>
+        <div class="shop-header">
+          <h2>🛒 TIENDA DE QUBITS</h2>
+          <div class="shop-wallet-badge">
+            <span class="qubit-icon"></span>
+            <span>TUS QUBITS: <strong id="shop-wallet-count">0</strong></span>
+          </div>
+        </div>
+        <p class="modal-sub">
+          Todos los gadgets y habilidades duran <strong>13 segundos por misión</strong> (actívalos con teclas <strong>5-0</strong>, <strong>D-Pad ←/→ + ↓</strong> en Xbox o tocándolos en tablet). El <strong>Lobo de Minecraft</strong> te acompaña toda la misión.
+        </p>
+        <div id="shop-items-grid" class="shop-grid"></div>
+        <div id="shop-feedback" class="shop-feedback hidden"></div>
+        <div class="modal-actions" style="margin-top: 12px">
+          <button id="btn-close-shop" class="btn secondary">VOLVER AL MENÚ [B]</button>
         </div>
       </div>
     </div>

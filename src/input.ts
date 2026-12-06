@@ -367,15 +367,28 @@ export class InputManager {
     const useRationPressed =
       this.keyJustPressed('KeyE') || this.keyJustPressed('KeyH') || padJustPressed(3) || this.touchRationQueued; // Y
 
-    // Hotbar cycling: LB (4) / RB (5), D-Pad Left (14) / Right (15), Mouse Wheel
-    const slotPrevPressed = padJustPressed(4) || padJustPressed(14) || this.wheelDelta < 0;
-    const slotNextPressed = padJustPressed(5) || padJustPressed(15) || this.wheelDelta > 0;
+    // Hotbar cycling: LB (4) / RB (5), Mouse Wheel
+    const slotPrevPressed = padJustPressed(4) || this.wheelDelta < 0;
+    const slotNextPressed = padJustPressed(5) || this.wheelDelta > 0;
+
+    // Shop 13s Gadget selection & activation (Xbox D-Pad Left/Right = select, D-Pad Down = activate; Keyboard 5..0)
+    const gadgetPrevPressed = padJustPressed(14);
+    const gadgetNextPressed = padJustPressed(15);
+    const gadgetActivatePressed = padJustPressed(13);
 
     let slotDirect: number | null = this.touchSlotDirect;
     if (this.keyJustPressed('Digit1')) slotDirect = 0;
     if (this.keyJustPressed('Digit2')) slotDirect = 1;
     if (this.keyJustPressed('Digit3')) slotDirect = 2;
     if (this.keyJustPressed('Digit4')) slotDirect = 3;
+
+    let gadgetDirect: number | null = null;
+    if (this.keyJustPressed('Digit5')) gadgetDirect = 0;
+    if (this.keyJustPressed('Digit6')) gadgetDirect = 1;
+    if (this.keyJustPressed('Digit7')) gadgetDirect = 2;
+    if (this.keyJustPressed('Digit8')) gadgetDirect = 3;
+    if (this.keyJustPressed('Digit9')) gadgetDirect = 4;
+    if (this.keyJustPressed('Digit0')) gadgetDirect = 5;
 
     // Camera toggle: F5 / V / D-Pad Up (12) / View-Back (8) / Tablet Camera button
     const toggleCameraPressed =
@@ -435,6 +448,10 @@ export class InputManager {
       slotPrevPressed,
       slotNextPressed,
       slotDirect,
+      gadgetPrevPressed,
+      gadgetNextPressed,
+      gadgetActivatePressed,
+      gadgetDirect,
       toggleCameraPressed,
       pausePressed,
       menuUp,

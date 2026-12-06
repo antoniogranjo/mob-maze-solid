@@ -16,7 +16,27 @@ export type EnemyType = 'zombie' | 'creeper' | 'skeleton';
 
 export type PickupType = 'qubit' | 'sword' | 'socom' | 'ammo' | 'ration';
 
-export type HotbarSlotId = 'hands' | 'sword' | 'socom' | 'ration';
+export type HotbarSlotId = 'hands' | 'sword' | 'socom' | 'ration' | 'grenade';
+
+export type ShopItemId =
+  | 'secret_detector'
+  | 'trap_detector'
+  | 'grenades'
+  | 'tactical_ration'
+  | 'invisibility'
+  | 'super_speed'
+  | 'wolf';
+
+export interface ShopItemConfig {
+  id: ShopItemId;
+  name: string;
+  shortName: string;
+  icon: string;
+  price: number;
+  durationSec: number | null; // 13s per mission, or null for permanent Wolf companion
+  hotkey: string;
+  description: string;
+}
 
 export type CameraMode = 'first' | 'third';
 
@@ -82,6 +102,10 @@ export interface InputState {
   slotPrevPressed: boolean;
   slotNextPressed: boolean;
   slotDirect: number | null; // 0..3
+  gadgetPrevPressed: boolean;
+  gadgetNextPressed: boolean;
+  gadgetActivatePressed: boolean;
+  gadgetDirect: number | null; // 0..5 (keys 5..0)
   toggleCameraPressed: boolean;
   pausePressed: boolean;
   // Menu navigation from Xbox controller

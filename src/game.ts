@@ -8,16 +8,24 @@ import {
   createCharacterModel,
   createEnemyModel,
   createFirstPersonRig,
+  createGrenadeMesh,
+  createLavaTrapMesh,
   createPickupMesh,
   createPressurePlateMesh,
   createRationMesh,
+  createSecretDoorMesh,
   createSocomMesh,
   createSwordMesh,
+  createWolfModel,
   FirstPersonRig,
-  PressurePlateRig
+  LavaTrapRig,
+  PressurePlateRig,
+  SecretDoorRig,
+  WolfRig
 } from './models';
 import { PHASES } from './phases';
-import { RadarEntity, RadarPickup, RadarPlate, SolitonRadar } from './radar';
+import { RadarPickup, RadarPlate, RadarWolf, SolitonRadar } from './radar';
+import { ACTIVE_GADGET_ORDER, addQubitsToWallet, GADGET_DURATION_SEC, getShopState, hasShopItem, SHOP_ITEMS } from './shop';
 import { getTextures } from './textures';
 import {
   AlertState,
@@ -28,7 +36,8 @@ import {
   HotbarSlotId,
   InputState,
   PhaseConfig,
-  PickupType
+  PickupType,
+  ShopItemId
 } from './types';
 
 export type GameScreen = 'menu' | 'briefing' | 'playing' | 'paused' | 'phase_clear' | 'gameover' | 'victory';
@@ -39,6 +48,7 @@ interface WorldPlate {
   z: number;
   rig: PressurePlateRig;
   activated: boolean;
+  secretRoomId?: number;
 }
 
 interface WorldPickup {
@@ -49,6 +59,60 @@ interface WorldPickup {
   baseY: number;
   mesh: THREE.Group;
   collected: boolean;
+  secretRoomId?: number;
+}
+
+interface WorldLavaTrap {
+  id: number;
+  x: number;
+  z: number;
+  rig: LavaTrapRig;
+  triggered: boolean;
+}
+
+interface WorldSecretDoor {
+  id: number;
+  doorCol: number;
+  doorRow: number;
+  chamberCol: number;
+  chamberRow: number;
+  x: number;
+  z: number;
+  rig: SecretDoorRig;
+  opened: boolean;
+  openProgress: number;
+}
+
+interface WorldWolf {
+  x: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  rig: WolfRig;
+  walkCycle: number;
+  biteCooldown: number;
+  hitFlash: number;
+}
+
+interface ThrownGrenade {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  fuse: number;
+  mesh: THREE.Group;
+}
+
+export interface GadgetHudState {
+  id: ShopItemId;
+  owned: boolean;
+  used: boolean;
+  remaining: number; // 0..13
+  selected: boolean;
 }
 
 interface WorldEnemy {
@@ -106,10 +170,19 @@ export interface HudSnapshot {
   character: CharacterConfig;
   hp: number;
   maxHp: number;
+  hasWolf: boolean;
+  wolfHp: number;
+  wolfMaxHp: number;
+  wolfAlive: boolean;
   platesActivated: number;
   platesTotal: number;
   qubitsCollected: number;
   qubitsTotal: number;
+  walletQubits: number;
+  gadgets: GadgetHudState[];
+  invisible: boolean;
+  superSpeed: boolean;
+  deathCause: 'enemy' | 'lava';
   hasSword: boolean;
   hasSocom: boolean;
   socomMag: number;
@@ -195,10 +268,38 @@ export class MobMazeSolidGame {
 
   // Entities
   private plates: WorldPlate[] = [];
+  private traps: WorldLavaTrap[] = [];
+  private secretDoors: WorldSecretDoor[] = [];
+  private openedSecretRooms = new Set<number>();
+  private openedSecretCells = new Set<string>();
   private pickups: WorldPickup[] = [];
   private enemies: WorldEnemy[] = [];
   private projectiles: Projectile[] = [];
+  private grenades: ThrownGrenade[] = [];
   private particles: Particle[] = [];
+  private wolf: WorldWolf | null = null;
+
+  // Shop 13-second gadgets state (reset each mission)
+  private gadgetRemaining: Record<ShopItemId, number> = {
+    secret_detector: 0,
+    trap_detector: 0,
+    grenades: 0,
+    tactical_ration: 0,
+    invisibility: 0,
+    super_speed: 0,
+    wolf: 0
+  };
+  private gadgetUsed: Record<ShopItemId, boolean> = {
+    secret_detector: false,
+    trap_detector: false,
+    grenades: false,
+    tactical_ration: false,
+    invisibility: false,
+    super_speed: false,
+    wolf: false
+  };
+  private selectedGadgetIdx = 0;
+  private deathCause: 'enemy' | 'lava' = 'enemy';
 
   // Progress / Stats
   private platesActivated = 0;
@@ -229,7 +330,7 @@ export class MobMazeSolidGame {
   private onMenuNav: (input: InputState) => void;
   private onDamageFlash: (alpha: number) => void;
 
-  private readonly slotOrder: HotbarSlotId[] = ['hands', 'sword', 'socom', 'ration'];
+  private readonly slotOrder: HotbarSlotId[] = ['hands', 'sword', 'socom', 'ration', 'grenade'];
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -370,6 +471,7 @@ export class MobMazeSolidGame {
     this.sound.setMusicMode('gameplay');
     this.sound.pickRandomTrack();
     this.screen = 'playing';
+    this.syncEquippedMeshes();
     if (!this.input.getGamepadStatus().connected) {
       this.input.requestPointerLock();
     }
@@ -381,6 +483,7 @@ export class MobMazeSolidGame {
     if (this.screen !== 'paused') return;
     this.sound.unlock();
     this.screen = 'playing';
+    this.syncEquippedMeshes();
     if (!this.input.getGamepadStatus().connected) {
       this.input.requestPointerLock();
     }
@@ -407,6 +510,7 @@ export class MobMazeSolidGame {
     this.sound.unlock();
     this.buildPhaseWorld(this.phaseIndex, false);
     this.screen = 'playing';
+    this.syncEquippedMeshes();
     if (!this.input.getGamepadStatus().connected) {
       this.input.requestPointerLock();
     }
@@ -435,10 +539,16 @@ export class MobMazeSolidGame {
       this.worldGroup.remove(this.worldGroup.children[0]);
     }
     this.plates = [];
+    this.traps = [];
+    this.secretDoors = [];
+    this.openedSecretRooms.clear();
+    this.openedSecretCells.clear();
     this.pickups = [];
     this.enemies = [];
     this.projectiles = [];
+    this.grenades = [];
     this.particles = [];
+    this.wolf = null;
     this.snowPoints = null;
   }
 
@@ -446,7 +556,8 @@ export class MobMazeSolidGame {
     this.clearWorld();
     const phase = PHASES[index];
     const tex = getTextures();
-    this.maze = generateMaze(phase, isMenuPreview ? 0 : Math.floor(Math.random() * 999));
+    // Always deterministic layout per phase so Lava Traps & Secret Doors stay in the exact same places!
+    this.maze = generateMaze(phase);
 
     // Fog & sky backdrop
     this.scene.background = new THREE.Color(phase.theme.fogColor);
@@ -561,39 +672,83 @@ export class MobMazeSolidGame {
       this.worldGroup.add(mesh);
     }
 
-    // 8 Floor Pressure Plates (Step on all 8 to clear the phase!)
+    // 8 Normal Pressure Plates (+ bonus plates inside Secret Rooms; any 8 clear the phase!)
     let plId = 1;
     for (const pl of this.maze.plates) {
       const pos = cellToWorld(pl.col, pl.row, cs);
       const rig = createPressurePlateMesh();
-      rig.group.position.set(pos.x, 0, pos.z);
+      const px = pos.x + (pl.offsetX ?? 0);
+      const pz = pos.z + (pl.offsetZ ?? 0);
+      rig.group.position.set(px, 0, pz);
       this.worldGroup.add(rig.group);
       this.plates.push({
         id: plId++,
-        x: pos.x,
-        z: pos.z,
+        x: px,
+        z: pz,
         rig,
-        activated: false
+        activated: false,
+        secretRoomId: pl.secretRoomId
       });
     }
 
-    // Pickups (Qubits, Sword, SOCOM, Ammo, Rations)
+    // Fixed Lava Floor Traps (hidden until Trap Detector is active; jumpable; lethal on contact!)
+    let trId = 1;
+    const trapFloorTex = tex.floors[phase.theme.floorType];
+    for (const tr of this.maze.traps) {
+      const pos = cellToWorld(tr.col, tr.row, cs);
+      const rig = createLavaTrapMesh(trapFloorTex);
+      rig.group.position.set(pos.x, 0, pos.z);
+      this.worldGroup.add(rig.group);
+      this.traps.push({
+        id: trId++,
+        x: pos.x,
+        z: pos.z,
+        rig,
+        triggered: false
+      });
+    }
+
+    // Secret Doors (appear 1x every 4s without detector, always illuminated with Secret Door Detector!)
+    const wallTex = tex.walls[phase.theme.wallType];
+    for (const sd of this.maze.secretDoors) {
+      const pos = cellToWorld(sd.doorCol, sd.doorRow, cs);
+      const rig = createSecretDoorMesh(wallTex, cs, wh);
+      rig.group.position.set(pos.x, 0, pos.z);
+      this.worldGroup.add(rig.group);
+      this.secretDoors.push({
+        id: sd.id,
+        doorCol: sd.doorCol,
+        doorRow: sd.doorRow,
+        chamberCol: sd.chamberCol,
+        chamberRow: sd.chamberRow,
+        x: pos.x,
+        z: pos.z,
+        rig,
+        opened: false,
+        openProgress: 0
+      });
+    }
+
+    // Pickups (Qubits, Sword, SOCOM, Ammo, Rations — including Secret Room treasure!)
     let pid = 1;
     let qubitCount = 0;
     for (const sp of this.maze.pickups) {
       const pos = cellToWorld(sp.col, sp.row, cs);
       const mesh = createPickupMesh(sp.type);
       const baseY = sp.type === 'qubit' ? 1.05 : 0.92;
-      mesh.position.set(pos.x, baseY, pos.z);
+      const wx = pos.x + (sp.offsetX ?? 0);
+      const wz = pos.z + (sp.offsetZ ?? 0);
+      mesh.position.set(wx, baseY, wz);
       this.worldGroup.add(mesh);
       this.pickups.push({
         id: pid++,
         type: sp.type,
-        x: pos.x,
-        z: pos.z,
+        x: wx,
+        z: wz,
         baseY,
         mesh,
-        collected: false
+        collected: false,
+        secretRoomId: sp.secretRoomId
       });
       if (sp.type === 'qubit') qubitCount++;
     }
@@ -660,7 +815,7 @@ export class MobMazeSolidGame {
     this.activeSlot = 'hands';
 
     this.platesActivated = 0;
-    this.platesTotal = this.plates.length;
+    this.platesTotal = phase.plateCount; // Always 8 plates to finish the phase!
     this.qubitsCollected = 0;
     this.qubitsTotal = qubitCount;
     this.qubitCombo = 0;
@@ -668,10 +823,37 @@ export class MobMazeSolidGame {
     this.elapsed = 0;
     this.alertState = 'NORMAL';
     this.cautionTimer = 0;
+    this.deathCause = 'enemy';
     this.sound.setAlertMode(false);
+
+    // Reset 13-second gadgets for the new mission
+    for (const gid of ACTIVE_GADGET_ORDER) {
+      this.gadgetRemaining[gid] = 0;
+      this.gadgetUsed[gid] = false;
+    }
+
+    // Spawn Loyal Pet Minecraft Wolf if purchased in the Qubit Shop! (Permanent all mission!)
+    if (!isMenuPreview && hasShopItem('wolf')) {
+      const wolfRig = createWolfModel();
+      wolfRig.root.position.set(this.px + 0.85, 0, this.pz + 0.4);
+      this.worldGroup.add(wolfRig.root);
+      this.wolf = {
+        x: this.px + 0.85,
+        z: this.pz + 0.4,
+        yaw: this.yaw + Math.PI,
+        hp: 100,
+        maxHp: 100,
+        alive: true,
+        rig: wolfRig,
+        walkCycle: 0,
+        biteCooldown: 0,
+        hitFlash: 0
+      };
+    }
 
     this.playerModel.root.position.set(this.px, 0, this.pz);
     this.playerModel.root.rotation.y = this.yaw + Math.PI;
+    this.setPlayerOpacity(1);
     this.syncEquippedMeshes();
   }
 
@@ -693,10 +875,70 @@ export class MobMazeSolidGame {
     this.fpRig.swordGroup.visible = this.activeSlot === 'sword' && this.hasSword;
     this.fpRig.socomGroup.visible = this.activeSlot === 'socom' && this.hasSocom;
     this.fpRig.rationGroup.visible = this.activeSlot === 'ration' && this.rations > 0;
+    this.fpRig.grenadeGroup.visible = this.activeSlot === 'grenade' && this.gadgetRemaining.grenades > 0;
 
     this.thirdPersonSword.visible = this.activeSlot === 'sword' && this.hasSword;
     this.thirdPersonSocom.visible = this.activeSlot === 'socom' && this.hasSocom;
     this.thirdPersonRation.visible = this.activeSlot === 'ration' && this.rations > 0;
+  }
+
+  private setPlayerOpacity(opacity: number) {
+    const isTrans = opacity < 0.99;
+    for (const m of this.playerModel.materials) {
+      m.transparent = isTrans;
+      m.opacity = opacity;
+    }
+    this.fpRig.sleeveMat.transparent = isTrans;
+    this.fpRig.sleeveMat.opacity = opacity;
+    this.fpRig.gloveMat.transparent = isTrans;
+    this.fpRig.gloveMat.opacity = opacity;
+  }
+
+  public activateGadget(id: ShopItemId) {
+    if (this.screen !== 'playing' || id === 'wolf') return;
+    if (!hasShopItem(id)) {
+      this.showToast('COMPRA ESTE OBJETO EN LA TIENDA DE QUBITS', '#fbbf24', 1.8);
+      return;
+    }
+    if (this.gadgetRemaining[id] > 0) return;
+    if (this.gadgetUsed[id]) {
+      this.showToast('YA USADO EN ESTA MISIÓN (13s MÁX./MISIÓN)', '#f87171', 1.8);
+      return;
+    }
+
+    this.gadgetUsed[id] = true;
+    this.gadgetRemaining[id] = GADGET_DURATION_SEC;
+    this.sound.playGadgetActivate();
+    this.input.rumble(0.25, 0.45, 110);
+
+    const meta = SHOP_ITEMS.find((i) => i.id === id);
+    if (id === 'grenades') {
+      this.activeSlot = 'grenade';
+      this.syncEquippedMeshes();
+      this.showToast('💣 ¡GRANADAS ACTIVAS 13s! PULSA RT / ATACAR PARA LANZAR', '#facc15', 2.8);
+    } else if (id === 'tactical_ration') {
+      this.hp = Math.min(this.maxHp, this.hp + 35);
+      if (this.wolf && this.wolf.alive) {
+        this.wolf.hp = Math.min(this.wolf.maxHp, this.wolf.hp + 35);
+      }
+      this.showToast('🍱 ¡RACIÓN PRO ACTIVA! +35 HP Y REGENERACIÓN 13s', '#4ade80', 2.6);
+    } else if (id === 'invisibility') {
+      this.setPlayerOpacity(0.28);
+      for (const e of this.enemies) {
+        e.alerted = false;
+        e.fusing = false;
+      }
+      this.showToast('👻 ¡CAMUFLAJE ÓPTICO ACTIVO 13s! ERES INVISIBLE', '#a78bfa', 2.6);
+    } else if (id === 'super_speed') {
+      this.showToast('⚡ ¡SUPER VELOCIDAD ACTIVA 13s!', '#38bdf8', 2.4);
+    } else if (id === 'trap_detector') {
+      this.showToast('🔥 ¡DETECTOR DE TRAMPAS ACTIVO 13s! SALTA LA LAVA', '#fb923c', 2.6);
+    } else if (id === 'secret_detector') {
+      this.showToast('🚪 ¡DETECTOR DE PUERTAS SECRETAS ACTIVO 13s!', '#fde047', 2.6);
+    } else if (meta) {
+      this.showToast(`${meta.icon} ${meta.name.toUpperCase()} (13s)`, '#72efdd', 2.2);
+    }
+    this.pushHud();
   }
 
   private cycleSlot(dir: number) {
@@ -704,6 +946,7 @@ export class MobMazeSolidGame {
     if (this.hasSword) available.push('sword');
     if (this.hasSocom) available.push('socom');
     if (this.rations > 0) available.push('ration');
+    if (this.gadgetRemaining.grenades > 0) available.push('grenade');
 
     const curIdx = available.indexOf(this.activeSlot);
     const nextIdx = (curIdx + dir + available.length) % available.length;
@@ -717,6 +960,7 @@ export class MobMazeSolidGame {
     if (target === 'sword' && !this.hasSword) return;
     if (target === 'socom' && !this.hasSocom) return;
     if (target === 'ration' && this.rations <= 0) return;
+    if (target === 'grenade' && this.gadgetRemaining.grenades <= 0) return;
     this.activeSlot = target;
     this.syncEquippedMeshes();
   }
@@ -733,7 +977,7 @@ export class MobMazeSolidGame {
       const col = Math.round(cx / cs);
       const row = Math.round(cz / cs);
       if (row < 0 || row >= this.maze.rows || col < 0 || col >= this.maze.cols) return true;
-      if (this.maze.grid[row][col] === 1) return true;
+      if (this.maze.grid[row][col] !== 0) return true;
     }
     return false;
   }
@@ -753,7 +997,7 @@ export class MobMazeSolidGame {
         cell.row >= this.maze.rows ||
         cell.col < 0 ||
         cell.col >= this.maze.cols ||
-        this.maze.grid[cell.row][cell.col] === 1
+        this.maze.grid[cell.row][cell.col] !== 0
       ) {
         return false;
       }
@@ -917,6 +1161,33 @@ export class MobMazeSolidGame {
       return;
     }
 
+    if (this.activeSlot === 'grenade' && this.gadgetRemaining.grenades > 0) {
+      this.attackCooldown = 0.55;
+      this.swingTimer = 0.22;
+      this.sound.playSwordSwing();
+      this.input.rumble(0.35, 0.25, 70);
+
+      const eyeY = this.py + (this.crouching ? 1.18 : 1.52);
+      const dir = new THREE.Vector3(0, 0, -1);
+      dir.applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')).normalize();
+
+      const mesh = createGrenadeMesh(1.1);
+      mesh.position.set(this.px + dir.x * 0.55, eyeY - 0.1, this.pz + dir.z * 0.55);
+      this.worldGroup.add(mesh);
+
+      this.grenades.push({
+        x: mesh.position.x,
+        y: mesh.position.y,
+        z: mesh.position.z,
+        vx: dir.x * 13.5,
+        vy: dir.y * 10.5 + 3.8,
+        vz: dir.z * 13.5,
+        fuse: 0.95,
+        mesh
+      });
+      return;
+    }
+
     if (this.activeSlot === 'socom' && this.hasSocom) {
       if (this.reloadTimer > 0) return;
       if (this.socomMag <= 0) {
@@ -1011,6 +1282,9 @@ export class MobMazeSolidGame {
     }
     this.rations--;
     this.hp = Math.min(this.maxHp, this.hp + 45);
+    if (this.wolf && this.wolf.alive) {
+      this.wolf.hp = Math.min(this.wolf.maxHp, this.wolf.hp + 30);
+    }
     this.sound.playItemPickup();
     this.showToast('RACIÓN USADA · +45 SALUD', '#4ade80', 2.0);
     if (this.rations === 0 && this.activeSlot === 'ration') {
@@ -1064,6 +1338,46 @@ export class MobMazeSolidGame {
     if (inp.slotNextPressed) this.cycleSlot(1);
     if (inp.slotDirect !== null) this.selectDirectSlot(inp.slotDirect);
 
+    // 13-Second Shop Gadgets activation (Keys 5-0 or Xbox D-Pad Left/Right + Down)
+    const ownedGadgets = ACTIVE_GADGET_ORDER.filter((id) => hasShopItem(id));
+    if (ownedGadgets.length > 0) {
+      if (inp.gadgetPrevPressed) {
+        this.selectedGadgetIdx = (this.selectedGadgetIdx - 1 + ownedGadgets.length) % ownedGadgets.length;
+      } else if (inp.gadgetNextPressed) {
+        this.selectedGadgetIdx = (this.selectedGadgetIdx + 1) % ownedGadgets.length;
+      }
+      if (inp.gadgetActivatePressed) {
+        const chosen = ownedGadgets[this.selectedGadgetIdx % ownedGadgets.length];
+        if (chosen) this.activateGadget(chosen);
+      }
+    }
+    if (inp.gadgetDirect !== null) {
+      const targetId = ACTIVE_GADGET_ORDER[inp.gadgetDirect];
+      if (targetId) this.activateGadget(targetId);
+    }
+
+    // Tick active 13-second gadget timers
+    for (const gid of ACTIVE_GADGET_ORDER) {
+      if (this.gadgetRemaining[gid] > 0) {
+        this.gadgetRemaining[gid] = Math.max(0, this.gadgetRemaining[gid] - dt);
+        if (gid === 'tactical_ration' && this.hp < this.maxHp) {
+          this.hp = Math.min(this.maxHp, this.hp + 4.2 * dt);
+        }
+        if (this.gadgetRemaining[gid] === 0) {
+          if (gid === 'invisibility') {
+            this.setPlayerOpacity(1);
+            this.showToast('CAMUFLAJE ÓPTICO AGOTADO', '#94a3b8', 1.6);
+          } else if (gid === 'grenades' && this.activeSlot === 'grenade') {
+            this.activeSlot = this.hasSocom ? 'socom' : this.hasSword ? 'sword' : 'hands';
+            this.syncEquippedMeshes();
+            this.showToast('GRANADAS AGOTADAS (13s)', '#94a3b8', 1.6);
+          } else if (gid === 'super_speed') {
+            this.showToast('SUPER VELOCIDAD AGOTADA', '#94a3b8', 1.5);
+          }
+        }
+      }
+    }
+
     // Reload & Ration shortcuts
     if (inp.reloadPressed) this.startReload();
     if (inp.useRationPressed) this.useRation();
@@ -1083,8 +1397,9 @@ export class MobMazeSolidGame {
     this.sprinting = inp.sprintHeld && !this.crouching && inp.moveY > 0.25;
     this.aiming = inp.aimHeld;
 
-    // Horizontal movement (Xbox Left Stick or WASD)
-    const speed = this.crouching ? 2.8 : this.sprinting ? 7.2 : 5.0;
+    // Horizontal movement (Xbox Left Stick or WASD + Super Speed boost!)
+    const speedMult = this.gadgetRemaining.super_speed > 0 ? 1.72 : 1.0;
+    const speed = (this.crouching ? 2.8 : this.sprinting ? 7.2 : 5.0) * speedMult;
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
     const rightX = Math.cos(this.yaw);
@@ -1102,9 +1417,9 @@ export class MobMazeSolidGame {
       this.pz = nextZ;
     }
 
-    // Jump & Gravity (Xbox A / Space)
+    // Jump & Gravity (Xbox A / Space — jump cleanly clears Lava Traps!)
     if (inp.jumpPressed && this.grounded) {
-      this.pvy = 7.4;
+      this.pvy = this.gadgetRemaining.super_speed > 0 ? 8.6 : 7.4;
       this.grounded = false;
     }
     this.pvy -= 21 * dt;
@@ -1218,6 +1533,82 @@ export class MobMazeSolidGame {
       }
     }
 
+    // Update Fixed Lava Floor Traps (hidden unless Trap Detector ON; jumping over avoids them; stepping kills!)
+    const trapDetectorOn = this.gadgetRemaining.trap_detector > 0;
+    for (const tr of this.traps) {
+      const reveal = trapDetectorOn || tr.triggered;
+      tr.rig.lavaMesh.visible = reveal;
+      tr.rig.warningFrame.visible = trapDetectorOn && !tr.triggered;
+      tr.rig.cover.visible = !tr.triggered;
+
+      if (reveal) {
+        const lavaMat = tr.rig.lavaMesh.material as THREE.MeshBasicMaterial;
+        if (lavaMat.map) {
+          lavaMat.map.offset.x = (this.elapsed * 0.12) % 1;
+          lavaMat.map.offset.y = (this.elapsed * 0.08) % 1;
+        }
+      }
+
+      // Check if player stepped on trap while on the ground (jumping clears py >= 0.2!)
+      const d = Math.hypot(tr.x - this.px, tr.z - this.pz);
+      if (d < 0.78 && this.py < 0.2) {
+        tr.triggered = true;
+        tr.rig.cover.visible = false;
+        tr.rig.lavaMesh.visible = true;
+        this.deathCause = 'lava';
+        this.hp = 0;
+        this.damageFlash = 0.95;
+        this.cameraShake = 0.5;
+        this.sound.playLavaSplash();
+        this.input.rumble(1.0, 0.9, 360);
+        this.spawnParticles(this.px, 0.3, this.pz, 0xf97316, 26, 5.5);
+        this.spawnParticles(this.px, 0.3, this.pz, 0xfacc15, 16, 4.0);
+        this.screen = 'gameover';
+        this.sound.setAlertMode(false);
+        this.input.exitPointerLock();
+        this.pushHud();
+        return;
+      }
+    }
+
+    // Update Secret Doors (shimmer 1x every 4s without detector; always glowing with Secret Detector!)
+    const secretDetectorOn = this.gadgetRemaining.secret_detector > 0;
+    const naturalCycle = this.elapsed % 4.0;
+    const naturalPulse =
+      naturalCycle < 0.75 ? Math.sin((naturalCycle / 0.75) * Math.PI) * 0.78 : 0;
+
+    for (const sd of this.secretDoors) {
+      if (!sd.opened) {
+        sd.rig.shimmerMat.opacity = secretDetectorOn
+          ? 0.78 + 0.2 * Math.sin(this.elapsed * 6)
+          : naturalPulse;
+
+        // Open when player approaches closely
+        const d = Math.hypot(sd.x - this.px, sd.z - this.pz);
+        if (d < 2.55) {
+          sd.opened = true;
+          this.maze.grid[sd.doorRow][sd.doorCol] = 0;
+          this.openedSecretRooms.add(sd.id);
+          this.openedSecretCells.add(`${sd.chamberCol},${sd.chamberRow}`);
+          this.sound.playSecretDoor();
+          this.input.rumble(0.3, 0.5, 160);
+          this.spawnParticles(sd.x, 1.5, sd.z, 0xfde047, 22, 4.5);
+          this.showToast('🚪 ¡PUERTA SECRETA ABIERTA! QUBITS Y PLACAS BONUS DENTRO', '#fde047', 3.4);
+        }
+      } else if (sd.openProgress < 1) {
+        sd.openProgress = Math.min(1, sd.openProgress + dt * 1.9);
+        sd.rig.group.position.y = sd.openProgress * (phase.wallHeight + 0.2);
+        sd.rig.shimmerMat.opacity = Math.max(0, 1 - sd.openProgress * 2);
+        if (sd.openProgress >= 1) sd.rig.group.visible = false;
+      }
+    }
+
+    // Update Pet Minecraft Wolf (follows player & attacks nearby mobs!)
+    this.updateWolf(dt, phase);
+
+    // Update Thrown Grenades (high-damage explosive AoE!)
+    this.updateGrenades(dt);
+
     // Update Enemies (AI + MGS Alert + Attacks)
     this.updateEnemies(dt, phase);
 
@@ -1240,17 +1631,14 @@ export class MobMazeSolidGame {
   private handlePickup(p: WorldPickup) {
     if (p.type === 'qubit') {
       this.qubitsCollected++;
+      addQubitsToWallet(1);
       this.qubitCombo++;
       this.qubitComboTimer = 4.5;
       this.score += 100 + this.qubitCombo * 15;
       this.sound.playQubit(this.qubitCombo);
       this.input.rumble(0.18, 0.35, 60);
       this.spawnParticles(p.x, p.baseY, p.z, 0xc084fc, 12, 3.2);
-      if (this.qubitsCollected >= this.qubitsTotal) {
-        this.showToast(`¡TODOS LOS QUBITS RECOGIDOS! (${this.qubitsCollected}/${this.qubitsTotal})`, '#e879f9', 2.4);
-      } else {
-        this.showToast(`QUBIT OBTENIDO (${this.qubitsCollected}/${this.qubitsTotal})`, '#d8b4fe', 1.6);
-      }
+      this.showToast(`+1 QUBIT (CARTERA: ${getShopState().wallet})`, '#d8b4fe', 1.6);
     } else if (p.type === 'sword') {
       this.hasSword = true;
       this.activeSlot = 'sword';
@@ -1286,9 +1674,143 @@ export class MobMazeSolidGame {
     }
   }
 
+  private updateWolf(dt: number, phase: PhaseConfig) {
+    if (!this.wolf || !this.wolf.alive) return;
+    const w = this.wolf;
+
+    if (w.hitFlash > 0) {
+      w.hitFlash -= dt;
+      const em = w.hitFlash > 0 ? 0xaa2222 : 0x000000;
+      for (const m of w.rig.materials) m.emissive.setHex(em);
+    }
+    if (w.biteCooldown > 0) w.biteCooldown -= dt;
+
+    // Teleport gently if wolf gets too far behind in the maze (just like Minecraft!)
+    const distToPlayer = Math.hypot(this.px - w.x, this.pz - w.z);
+    if (distToPlayer > 11.5) {
+      w.x = this.px;
+      w.z = this.pz;
+    }
+
+    // Look for nearest enemy within 7m to attack & defend owner!
+    let targetEnemy: WorldEnemy | null = null;
+    let bestEnemyDist = 7.2;
+    for (const e of this.enemies) {
+      const ed = Math.hypot(e.x - w.x, e.z - w.z);
+      if (ed < bestEnemyDist && this.hasLineOfSight(w.x, w.z, e.x, e.z)) {
+        bestEnemyDist = ed;
+        targetEnemy = e;
+      }
+    }
+
+    let moveX = 0;
+    let moveZ = 0;
+    if (targetEnemy) {
+      const dx = targetEnemy.x - w.x;
+      const dz = targetEnemy.z - w.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d > 1.05) {
+        moveX = dx / d;
+        moveZ = dz / d;
+      } else if (w.biteCooldown <= 0) {
+        w.biteCooldown = 0.9;
+        this.sound.playWolfBark();
+        this.damageEnemy(targetEnemy, 26, dx, dz);
+      }
+      // Enemy fights back against the Wolf if close
+      if (d < 1.35 && Math.random() < dt * 0.85) {
+        w.hp = Math.max(0, w.hp - Math.round(9 * phase.enemyDamageScale));
+        w.hitFlash = 0.16;
+        if (w.hp <= 0) {
+          w.alive = false;
+          w.rig.root.visible = false;
+          this.spawnParticles(w.x, 0.5, w.z, 0xd4d4d0, 14, 3.5);
+          this.showToast('🐺 TU LOBO HA CAÍDO EN ESTA MISIÓN (VOLVERÁ EN LA SIGUIENTE)', '#f87171', 3.0);
+          return;
+        }
+      }
+    } else if (distToPlayer > 1.75) {
+      const dx = this.px - w.x;
+      const dz = this.pz - w.z;
+      moveX = dx / (distToPlayer || 1);
+      moveZ = dz / (distToPlayer || 1);
+    }
+
+    if (Math.hypot(moveX, moveZ) > 0.05) {
+      const sp = targetEnemy ? 5.6 : 5.2;
+      const nx = w.x + moveX * sp * dt;
+      const nz = w.z + moveZ * sp * dt;
+      if (!this.isWallAt(nx, w.z, 0.28)) w.x = nx;
+      if (!this.isWallAt(w.x, nz, 0.28)) w.z = nz;
+      w.yaw = Math.atan2(moveX, moveZ);
+      w.walkCycle += dt * 12;
+    }
+
+    w.rig.root.position.set(w.x, 0, w.z);
+    w.rig.root.rotation.y = w.yaw;
+    const sw = Math.hypot(moveX, moveZ) > 0.05 ? Math.sin(w.walkCycle) * 0.6 : 0;
+    w.rig.legs[0].rotation.x = sw;
+    w.rig.legs[1].rotation.x = -sw;
+    w.rig.legs[2].rotation.x = -sw;
+    w.rig.legs[3].rotation.x = sw;
+    // Happy wagging tail scaled by Wolf HP!
+    w.rig.tail.rotation.y = Math.sin(this.elapsed * 9) * 0.35;
+    w.rig.tail.rotation.x = -0.15 + (w.hp / w.maxHp) * 0.45;
+  }
+
+  private updateGrenades(dt: number) {
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      g.fuse -= dt;
+      g.vy -= 18 * dt;
+
+      const nx = g.x + g.vx * dt;
+      const nz = g.z + g.vz * dt;
+      if (this.isWallAt(nx, g.z, 0.18)) g.vx *= -0.45;
+      else g.x = nx;
+      if (this.isWallAt(g.x, nz, 0.18)) g.vz *= -0.45;
+      else g.z = nz;
+
+      g.y += g.vy * dt;
+      if (g.y < 0.16) {
+        g.y = 0.16;
+        g.vy = Math.abs(g.vy) * 0.35;
+        g.vx *= 0.72;
+        g.vz *= 0.72;
+      }
+
+      g.mesh.position.set(g.x, g.y, g.z);
+      g.mesh.rotation.x += dt * 7;
+      g.mesh.rotation.z += dt * 5;
+
+      // Explode on direct enemy contact OR when fuse finishes!
+      const hitEnemy = this.enemies.some((e) => Math.hypot(e.x - g.x, e.z - g.z) < 0.9);
+      if (g.fuse <= 0 || hitEnemy) {
+        this.sound.playExplosion();
+        this.input.rumble(0.95, 0.8, 300);
+        this.cameraShake = 0.42;
+        this.spawnParticles(g.x, g.y + 0.2, g.z, 0xf97316, 28, 7.5);
+        this.spawnParticles(g.x, g.y + 0.2, g.z, 0xfef08a, 18, 5.5);
+
+        // Massive 95 AoE damage (> 2.5x SOCOM!) within 4.3m
+        for (const e of [...this.enemies]) {
+          const d = Math.hypot(e.x - g.x, e.z - g.z);
+          if (d < 4.3) {
+            const dmg = Math.round(95 * (1 - d / 5.5));
+            this.damageEnemy(e, Math.max(55, dmg), e.x - g.x, e.z - g.z);
+          }
+        }
+
+        this.worldGroup.remove(g.mesh);
+        this.grenades.splice(i, 1);
+      }
+    }
+  }
+
   private updateEnemies(dt: number, phase: PhaseConfig) {
     let anyAlerted = false;
-    const detectRange = this.crouching ? 6.2 : this.sprinting ? 13.5 : 10.2;
+    const playerInvisible = this.gadgetRemaining.invisibility > 0;
+    const detectRange = playerInvisible ? 0 : this.crouching ? 6.2 : this.sprinting ? 13.5 : 10.2;
 
     for (const enemy of [...this.enemies]) {
       if (enemy.hitFlash > 0) {
@@ -1686,16 +2208,37 @@ export class MobMazeSolidGame {
 
   private pushHud() {
     const gpStatus = this.input.getGamepadStatus();
+    const shopState = getShopState();
+    const ownedGadgets = ACTIVE_GADGET_ORDER.filter((id) => shopState.owned.includes(id));
+    const activeSelectedId = ownedGadgets[this.selectedGadgetIdx % Math.max(1, ownedGadgets.length)] ?? null;
+
+    const gadgets: GadgetHudState[] = ACTIVE_GADGET_ORDER.map((id) => ({
+      id,
+      owned: shopState.owned.includes(id),
+      used: this.gadgetUsed[id],
+      remaining: this.gadgetRemaining[id],
+      selected: id === activeSelectedId
+    }));
+
     const snap: HudSnapshot = {
       screen: this.screen,
       phase: PHASES[this.phaseIndex],
       character: getCharacterById(this.characterId),
       hp: Math.ceil(this.hp),
       maxHp: this.maxHp,
+      hasWolf: shopState.owned.includes('wolf'),
+      wolfHp: this.wolf ? Math.ceil(this.wolf.hp) : 0,
+      wolfMaxHp: this.wolf ? this.wolf.maxHp : 100,
+      wolfAlive: Boolean(this.wolf && this.wolf.alive),
       platesActivated: this.platesActivated,
       platesTotal: this.platesTotal,
       qubitsCollected: this.qubitsCollected,
       qubitsTotal: this.qubitsTotal,
+      walletQubits: shopState.wallet,
+      gadgets,
+      invisible: this.gadgetRemaining.invisibility > 0,
+      superSpeed: this.gadgetRemaining.super_speed > 0,
+      deathCause: this.deathCause,
       hasSword: this.hasSword,
       hasSocom: this.hasSocom,
       socomMag: this.socomMag,
@@ -1735,25 +2278,23 @@ export class MobMazeSolidGame {
 
     if (this.screen === 'playing') {
       this.updatePlaying(dt, inp);
-      // Render Soliton Radar
+      // Render Stealth Soliton Radar (NO traps, NO enemies, NO unopened secret doors!)
       const radarPlates: RadarPlate[] = this.plates.map((pl) => ({
         x: pl.x,
         z: pl.z,
-        activated: pl.activated
+        activated: pl.activated,
+        hidden: pl.secretRoomId !== undefined && !this.openedSecretRooms.has(pl.secretRoomId)
       }));
       const radarPickups: RadarPickup[] = this.pickups.map((p) => ({
         x: p.x,
         z: p.z,
         type: p.type,
-        collected: p.collected
+        collected: p.collected,
+        hidden: p.secretRoomId !== undefined && !this.openedSecretRooms.has(p.secretRoomId)
       }));
-      const radarEnemies: RadarEntity[] = this.enemies.map((e) => ({
-        x: e.x,
-        z: e.z,
-        yaw: e.yaw,
-        type: e.type,
-        alerted: e.alerted
-      }));
+      const radarWolf: RadarWolf | null =
+        this.wolf && this.wolf.alive ? { x: this.wolf.x, z: this.wolf.z } : null;
+
       this.radar.render(
         this.maze,
         this.px,
@@ -1761,7 +2302,8 @@ export class MobMazeSolidGame {
         this.yaw,
         radarPlates,
         radarPickups,
-        radarEnemies,
+        radarWolf,
+        this.openedSecretCells,
         this.alertState,
         this.elapsed
       );

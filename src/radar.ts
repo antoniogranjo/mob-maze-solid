@@ -1,28 +1,28 @@
 import { MazeData } from './maze';
-import { AlertState, EnemyType, PickupType } from './types';
-
-export interface RadarEntity {
-  x: number;
-  z: number;
-  yaw?: number;
-  type: EnemyType;
-  alerted: boolean;
-}
+import { AlertState, PickupType } from './types';
 
 export interface RadarPickup {
   x: number;
   z: number;
   type: PickupType;
   collected: boolean;
+  hidden: boolean;
 }
 
 export interface RadarPlate {
   x: number;
   z: number;
   activated: boolean;
+  hidden: boolean;
 }
 
-// Classic MGS1 PSX Soliton Radar Renderer
+export interface RadarWolf {
+  x: number;
+  z: number;
+}
+
+// Stealth Soliton Radar:
+// Per game rules, TRAPS, ZOMBIES, SKELETONS, CREEPERS, and SECRET DOORS are NEVER shown on the radar!
 export class SolitonRadar {
   private ctx: CanvasRenderingContext2D;
 
@@ -37,7 +37,8 @@ export class SolitonRadar {
     playerYaw: number,
     plates: RadarPlate[],
     pickups: RadarPickup[],
-    enemies: RadarEntity[],
+    wolf: RadarWolf | null,
+    openedSecretCells: Set<string>,
     alertState: AlertState,
     time: number
   ) {
@@ -67,7 +68,6 @@ export class SolitonRadar {
     ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, w, h);
 
-    // Compute cell scale to fit entire maze cleanly with padding
     const pad = 10;
     const cellW = (w - pad * 2) / maze.cols;
     const cellH = (h - pad * 2) / maze.rows;
@@ -78,24 +78,36 @@ export class SolitonRadar {
     // Radar scanlines / grid
     ctx.strokeStyle = gridColor;
     ctx.lineWidth = 1;
-    for (let x = 0; x < w; x += 16) {
+    for (let x = 0; x < w; x += 18) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
       ctx.stroke();
     }
-    for (let y = 0; y < h; y += 16) {
+    for (let y = 0; y < h; y += 18) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(w, y);
       ctx.stroke();
     }
 
-    // Draw maze walls
+    // Build set of unopened secret chamber cells so they look like solid walls on radar!
+    const hiddenChamberKeys = new Set<string>();
+    for (const sd of maze.secretDoors) {
+      const key = `${sd.chamberCol},${sd.chamberRow}`;
+      if (!openedSecretCells.has(key)) {
+        hiddenChamberKeys.add(key);
+        hiddenChamberKeys.add(`${sd.doorCol},${sd.doorRow}`);
+      }
+    }
+
+    // Draw maze walls (secret doors & unopened secret chambers disguised as walls!)
     ctx.fillStyle = wallColor;
     for (let r = 0; r < maze.rows; r++) {
       for (let c = 0; c < maze.cols; c++) {
-        if (maze.grid[r][c] === 1) {
+        const val = maze.grid[r][c];
+        const isWallOnRadar = val === 1 || val === 2 || hiddenChamberKeys.has(`${c},${r}`);
+        if (isWallOnRadar) {
           ctx.fillRect(ox + c * cs, oy + r * cs, cs - 0.5, cs - 0.5);
         }
       }
@@ -106,9 +118,10 @@ export class SolitonRadar {
       ry: oy + (wz / maze.cellSize + 0.5) * cs
     });
 
-    // 8 Pressure Plates (pulsing orange = pending, green outline = pressed!)
+    // Pressure Plates (only visible ones — secret room plates appear once room is opened!)
     const pulse = 0.65 + 0.35 * Math.sin(time * 6);
     for (const pl of plates) {
+      if (pl.hidden) continue;
       const { rx, ry } = toRadar(pl.x, pl.z);
       const sz = Math.max(7.5, cs * 0.62);
       if (pl.activated) {
@@ -126,9 +139,9 @@ export class SolitonRadar {
       }
     }
 
-    // Pickups (Qubits = glowing purple cubes, Sword = cyan, SOCOM = gold, Ration = green)
+    // Pickups (Qubits = purple, Sword = cyan, SOCOM = gold, Ration = green)
     for (const p of pickups) {
-      if (p.collected) continue;
+      if (p.collected || p.hidden) continue;
       const { rx, ry } = toRadar(p.x, p.z);
       if (p.type === 'qubit') {
         ctx.fillStyle = '#d946ef';
@@ -148,25 +161,19 @@ export class SolitonRadar {
       }
     }
 
-    // Enemies + vision cone!
-    for (const e of enemies) {
-      const { rx, ry } = toRadar(e.x, e.z);
-      if (e.yaw !== undefined) {
-        const dirAngle = Math.atan2(Math.cos(e.yaw), Math.sin(e.yaw));
-        ctx.fillStyle = e.alerted ? 'rgba(255, 50, 50, 0.36)' : 'rgba(255, 220, 60, 0.25)';
-        ctx.beginPath();
-        ctx.moveTo(rx, ry);
-        ctx.arc(rx, ry, cs * 1.9, dirAngle - 0.45, dirAngle + 0.45);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.fillStyle = e.type === 'creeper' ? '#22ff66' : e.type === 'skeleton' ? '#ffffff' : '#ff3b3b';
+    // Friendly Pet Wolf dot (if owned & alive!)
+    if (wolf) {
+      const { rx, ry } = toRadar(wolf.x, wolf.z);
+      ctx.fillStyle = '#60a5fa';
       ctx.beginPath();
-      ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
+      ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     }
 
-    // Player dot + forward vision cone!
+    // Player dot + forward vision cone
     const { rx: px, ry: py } = toRadar(playerX, playerZ);
     const pAngle = Math.atan2(-Math.cos(playerYaw), -Math.sin(playerYaw));
     ctx.fillStyle = 'rgba(134, 239, 172, 0.34)';
@@ -182,7 +189,7 @@ export class SolitonRadar {
     ctx.fill();
 
     // Radar sweep line
-    const sweepY = ((time * 48) % h);
+    const sweepY = (time * 48) % h;
     ctx.fillStyle =
       alertState === 'ALERT' ? 'rgba(255, 80, 80, 0.16)' : 'rgba(74, 222, 128, 0.14)';
     ctx.fillRect(0, sweepY, w, 3);

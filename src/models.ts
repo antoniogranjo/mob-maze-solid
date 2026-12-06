@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { getTextures } from './textures';
 import { CharacterId, EnemyType, PickupType } from './types';
 
@@ -39,44 +40,85 @@ function makeAlertSprite(): THREE.Sprite {
   return sprite;
 }
 
-// Minecraft-style Voxel Sword (Diamond/Tactical Cyan-Steel)
+// Real 3D Minecraft Diamond Sword loader (OBJ + Diffuse.png texture, cached & cloned)
+let diamondSwordPromise: Promise<THREE.Group> | null = null;
+
+function loadDiamondSwordTemplate(): Promise<THREE.Group> {
+  if (diamondSwordPromise) return diamondSwordPromise;
+
+  diamondSwordPromise = new Promise((resolve, reject) => {
+    const texLoader = new THREE.TextureLoader();
+    const swordTex = texLoader.load('./models/diamond-sword/Diffuse.png');
+    swordTex.magFilter = THREE.NearestFilter;
+    swordTex.minFilter = THREE.NearestFilter;
+    swordTex.generateMipmaps = false;
+    swordTex.colorSpace = THREE.SRGBColorSpace;
+
+    const swordMat = new THREE.MeshLambertMaterial({
+      map: swordTex,
+      emissive: 0x07262b,
+      emissiveIntensity: 0.55
+    });
+
+    // Align diagonal XZ OBJ -> upright +Y blade, X crossguard width, Z thickness, grip at origin
+    const s2 = Math.SQRT1_2;
+    const orient = new THREE.Matrix4().set(
+      s2, 0, -s2, 0,
+      -s2, 0, -s2, 0,
+      0, 1, 0, 0,
+      0, 0, 0, 1
+    );
+    const scaleMat = new THREE.Matrix4().makeScale(0.025, 0.025, 0.025);
+    const shiftMat = new THREE.Matrix4().makeTranslation(0, 0.37, 0);
+    const transform = new THREE.Matrix4().multiplyMatrices(shiftMat, scaleMat).multiply(orient);
+
+    const objLoader = new OBJLoader();
+    objLoader.load(
+      './models/diamond-sword/DiamondSword.obj',
+      (obj) => {
+        obj.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            mesh.geometry.applyMatrix4(transform);
+            mesh.geometry.computeVertexNormals();
+            mesh.material = swordMat;
+          }
+        });
+        resolve(obj);
+      },
+      undefined,
+      (err) => reject(err)
+    );
+  });
+
+  return diamondSwordPromise;
+}
+
+// Minecraft Diamond Sword (uses uploaded 3D OBJ model + Diffuse.png texture!)
 export function createSwordMesh(scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const bladeMat = new THREE.MeshLambertMaterial({ color: 0x4ee8e8, emissive: 0x0b3b42 });
-  const edgeMat = new THREE.MeshLambertMaterial({ color: 0xa6f7f7 });
-  const guardMat = new THREE.MeshLambertMaterial({ color: 0x2b3a4a });
-  const gripMat = new THREE.MeshLambertMaterial({ color: 0x4a3423 });
-  const pommelMat = new THREE.MeshLambertMaterial({ color: 0x89a0b5 });
 
-  // Blade core
+  // Lightweight placeholder shown briefly until OBJ resolves
+  const placeholder = new THREE.Group();
+  const bladeMat = new THREE.MeshLambertMaterial({ color: 0x4ee8e8, emissive: 0x0b3b42 });
+  const guardMat = new THREE.MeshLambertMaterial({ color: 0x164e54 });
+  const gripMat = new THREE.MeshLambertMaterial({ color: 0x4a3423 });
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.72, 0.05), bladeMat);
   blade.position.y = 0.52;
-  g.add(blade);
-
-  // Blade bright center ridge
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.66, 0.06), edgeMat);
-  ridge.position.y = 0.52;
-  g.add(ridge);
-
-  // Tip pixel
-  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.05), edgeMat);
-  tip.position.y = 0.91;
-  g.add(tip);
-
-  // Crossguard
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.09), guardMat);
   guard.position.y = 0.14;
-  g.add(guard);
-
-  // Grip
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.07), gripMat);
-  grip.position.y = 0.0;
-  g.add(grip);
+  placeholder.add(blade, guard, grip);
+  g.add(placeholder);
 
-  // Pommel
-  const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.09), pommelMat);
-  pommel.position.y = -0.13;
-  g.add(pommel);
+  loadDiamondSwordTemplate()
+    .then((template) => {
+      g.remove(placeholder);
+      g.add(template.clone(true));
+    })
+    .catch(() => {
+      // Keep fallback voxel sword if OBJ fails to load
+    });
 
   g.scale.setScalar(scale);
   return g;
@@ -145,6 +187,203 @@ export function createSocomMesh(scale = 1): { group: THREE.Group; muzzle: THREE.
 
   g.scale.setScalar(scale);
   return { group: g, muzzle, laser };
+}
+
+// Tactical Grenade (more damage than SOCOM!)
+export function createGrenadeMesh(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.22, 0.18),
+    new THREE.MeshLambertMaterial({ color: 0x365314, emissive: 0x1a2e05 })
+  );
+  const band = new THREE.Mesh(
+    new THREE.BoxGeometry(0.195, 0.05, 0.195),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  );
+  const fuse = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.08, 0.08),
+    new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+  );
+  fuse.position.y = 0.14;
+  const pin = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.03, 0.03),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+  );
+  pin.position.set(0.06, 0.15, 0);
+  g.add(body, band, fuse, pin);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+// MINECRAFT TAMED WOLF (Loyal Pet Companion!) — faces +Z
+export interface WolfRig {
+  root: THREE.Group;
+  head: THREE.Group;
+  tail: THREE.Group;
+  legs: THREE.Group[];
+  materials: THREE.MeshLambertMaterial[];
+}
+
+export function createWolfModel(): WolfRig {
+  const tex = getTextures();
+  const root = new THREE.Group();
+  const materials: THREE.MeshLambertMaterial[] = [];
+  const reg = (m: THREE.MeshLambertMaterial) => {
+    materials.push(m);
+    return m;
+  };
+
+  const furLight = reg(new THREE.MeshLambertMaterial({ color: 0xd6d6d2 }));
+  const furGrey = reg(new THREE.MeshLambertMaterial({ color: 0x9ca3af }));
+  const collarRed = reg(new THREE.MeshLambertMaterial({ color: 0xef4444, emissive: 0x450a0a }));
+  const faceMat = reg(new THREE.MeshLambertMaterial({ map: tex.wolfFace }));
+
+  // Fluffy upper chest / mane
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.36), furGrey);
+  mane.position.set(0, 0.52, 0.18);
+  root.add(mane);
+
+  // Rear body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.48), furLight);
+  body.position.set(0, 0.5, -0.22);
+  root.add(body);
+
+  // Iconic Minecraft Tamed RED COLLAR!
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.1), collarRed);
+  collar.position.set(0, 0.54, 0.38);
+  root.add(collar);
+
+  // Head + Snout + Pointy Ears
+  const head = new THREE.Group();
+  head.position.set(0, 0.56, 0.42);
+  const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.36), [
+    furLight, furLight, furGrey, furLight, faceMat, furGrey
+  ]);
+  headBox.position.set(0, 0.04, 0.16);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.18), furLight);
+  snout.position.set(0, -0.05, 0.4);
+  const nose = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.06, 0.04),
+    reg(new THREE.MeshLambertMaterial({ color: 0x18181b }))
+  );
+  nose.position.set(0, -0.01, 0.49);
+  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.07), furGrey);
+  earL.position.set(0.12, 0.27, 0.1);
+  const earR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.07), furGrey);
+  earR.position.set(-0.12, 0.27, 0.1);
+  head.add(headBox, snout, nose, earL, earR);
+  root.add(head);
+
+  // Wagging Tail
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.56, -0.44);
+  const tailMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), furGrey);
+  tailMesh.position.set(0, 0, -0.2);
+  tailMesh.rotation.x = 0.25;
+  tail.add(tailMesh);
+  root.add(tail);
+
+  // 4 Animated Paws
+  const legCoords: [number, number][] = [
+    [0.12, 0.24],
+    [-0.12, 0.24],
+    [0.11, -0.34],
+    [-0.11, -0.34]
+  ];
+  const legs: THREE.Group[] = [];
+  for (const [lx, lz] of legCoords) {
+    const leg = new THREE.Group();
+    leg.position.set(lx, 0.36, lz);
+    const paw = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.36, 0.12), furLight);
+    paw.position.y = -0.18;
+    leg.add(paw);
+    root.add(leg);
+    legs.push(leg);
+  }
+
+  return { root, head, tail, legs, materials };
+}
+
+// FLOOR LAVA TRAP (Hidden unless Trap Detector is active or player falls in! Jumpable!)
+export interface LavaTrapRig {
+  group: THREE.Group;
+  cover: THREE.Mesh;
+  lavaMesh: THREE.Mesh;
+  warningFrame: THREE.Mesh;
+}
+
+export function createLavaTrapMesh(floorTexture: THREE.Texture): LavaTrapRig {
+  const tex = getTextures();
+  const group = new THREE.Group();
+
+  // Camouflaged floor trapdoor cover (matches the phase floor so it's hidden without Trap Detector!)
+  const coverMat = new THREE.MeshLambertMaterial({ map: floorTexture });
+  const cover = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.05, 1.62), coverMat);
+  cover.position.y = 0.026;
+  group.add(cover);
+
+  // Glowing Minecraft Lava pit underneath (revealed when Trap Detector is ON or trap opens!)
+  const lavaMat = new THREE.MeshBasicMaterial({ map: tex.lava });
+  const lavaMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 1.56), lavaMat);
+  lavaMesh.rotation.x = -Math.PI / 2;
+  lavaMesh.position.y = 0.055;
+  lavaMesh.visible = false;
+  group.add(lavaMesh);
+
+  // Bright red/orange holographic warning border when Trap Detector is active
+  const warningFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.74, 0.08, 1.74),
+    new THREE.MeshBasicMaterial({
+      color: 0xff3b30,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.92
+    })
+  );
+  warningFrame.position.y = 0.07;
+  warningFrame.visible = false;
+  group.add(warningFrame);
+
+  return { group, cover, lavaMesh, warningFrame };
+}
+
+// SECRET WALL DOOR (Matches wall; shimmers 1x every 4s without detector, always glowing with Secret Detector!)
+export interface SecretDoorRig {
+  group: THREE.Group;
+  wallMesh: THREE.Mesh;
+  shimmerMesh: THREE.Mesh;
+  shimmerMat: THREE.MeshBasicMaterial;
+}
+
+export function createSecretDoorMesh(
+  wallTexture: THREE.Texture,
+  cellSize: number,
+  wallHeight: number
+): SecretDoorRig {
+  const tex = getTextures();
+  const group = new THREE.Group();
+
+  const wallMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(cellSize, wallHeight, cellSize),
+    new THREE.MeshLambertMaterial({ map: wallTexture })
+  );
+  wallMesh.position.y = wallHeight / 2;
+  group.add(wallMesh);
+
+  const shimmerMat = new THREE.MeshBasicMaterial({
+    map: tex.secretDoorGlow,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
+  const shimmerMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(cellSize + 0.06, wallHeight - 0.1, cellSize + 0.06),
+    shimmerMat
+  );
+  shimmerMesh.position.y = wallHeight / 2;
+  group.add(shimmerMesh);
+
+  return { group, wallMesh, shimmerMesh, shimmerMat };
 }
 
 // MGS Ration Pack
@@ -872,6 +1111,7 @@ export interface FirstPersonRig {
   socomGroup: THREE.Group;
   socomLaser: THREE.Mesh;
   rationGroup: THREE.Group;
+  grenadeGroup: THREE.Group;
   muzzleFlash: THREE.Mesh;
   sleeveMat: THREE.MeshLambertMaterial;
   gloveMat: THREE.MeshLambertMaterial;
@@ -933,6 +1173,16 @@ export function createFirstPersonRig(): FirstPersonRig {
   rationGroup.visible = false;
   root.add(rationGroup);
 
+  // Tactical Grenade in First Person (active during 13s Grenade gadget!)
+  const grenadeGroup = new THREE.Group();
+  const gArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.34), gloveMat);
+  gArm.position.set(0.34, -0.35, -0.4);
+  const gren = createGrenadeMesh(1.05);
+  gren.position.set(0.31, -0.23, -0.58);
+  grenadeGroup.add(gArm, gren);
+  grenadeGroup.visible = false;
+  root.add(grenadeGroup);
+
   return {
     root,
     handsGroup,
@@ -940,6 +1190,7 @@ export function createFirstPersonRig(): FirstPersonRig {
     socomGroup,
     socomLaser: laser,
     rationGroup,
+    grenadeGroup,
     muzzleFlash,
     sleeveMat,
     gloveMat

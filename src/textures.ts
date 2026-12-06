@@ -77,6 +77,9 @@ export interface TexturePack {
   creeperBody: THREE.CanvasTexture;
   skeletonFace: THREE.CanvasTexture;
   skeletonRibs: THREE.CanvasTexture;
+  wolfFace: THREE.CanvasTexture;
+  lava: THREE.CanvasTexture;
+  secretDoorGlow: THREE.CanvasTexture;
 }
 
 let cachedPack: TexturePack | null = null;
@@ -832,6 +835,67 @@ export function getTextures(): TexturePack {
     return makeTexture(c);
   };
 
+  // MINECRAFT TAMED WOLF FACE
+  const buildWolfFace = () => {
+    const [c, ctx] = createPixelCanvas(16, 16);
+    ctx.fillStyle = '#d4d4d0';
+    ctx.fillRect(0, 0, 16, 16);
+    // Grey forehead fur
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillRect(0, 0, 16, 6);
+    ctx.fillRect(5, 6, 6, 2);
+    // Friendly Minecraft tamed wolf eyes (white + dark pupil)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(2, 7, 3, 2);
+    ctx.fillRect(11, 7, 3, 2);
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(3, 7, 2, 2);
+    ctx.fillRect(11, 7, 2, 2);
+    // Snout & black nose
+    ctx.fillStyle = '#e5e5e0';
+    ctx.fillRect(4, 10, 8, 6);
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(6, 10, 4, 2);
+    ctx.fillStyle = '#6b7280';
+    ctx.fillRect(6, 13, 4, 1);
+    return makeTexture(c);
+  };
+
+  // MINECRAFT PIXELATED LAVA
+  const buildLava = () => {
+    const [c, ctx] = createPixelCanvas(32, 32);
+    const palette = ['#dc2626', '#ea580c', '#f97316', '#facc15', '#fef08a', '#991b1b'];
+    for (let y = 0; y < 32; y += 2) {
+      for (let x = 0; x < 32; x += 2) {
+        const v = hash(x, y, 505);
+        const idx = v > 0.88 ? 4 : v > 0.7 ? 3 : v > 0.45 ? 2 : v > 0.2 ? 1 : v > 0.08 ? 0 : 5;
+        ctx.fillStyle = palette[idx];
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    return makeTexture(c);
+  };
+
+  // SECRET DOOR SHIMMER OVERLAY (golden-cyan glowing hidden door glyph)
+  const buildSecretDoorGlow = () => {
+    const [c, ctx] = createPixelCanvas(64, 64);
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 56, 56);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 10, 40, 48);
+    // Door seam & glowing keyhole diamond
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+    ctx.fillRect(14, 12, 36, 44);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(30, 12, 4, 44);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(26, 28, 12, 12);
+    return makeTexture(c);
+  };
+
   cachedPack = {
     walls: {
       helipad: buildHelipadWall(),
@@ -871,7 +935,10 @@ export function getTextures(): TexturePack {
     creeperFace: buildCreeperFace(),
     creeperBody: buildCreeperBody(),
     skeletonFace: buildSkeletonFace(),
-    skeletonRibs: buildSkeletonRibs()
+    skeletonRibs: buildSkeletonRibs(),
+    wolfFace: buildWolfFace(),
+    lava: buildLava(),
+    secretDoorGlow: buildSecretDoorGlow()
   };
 
   return cachedPack;

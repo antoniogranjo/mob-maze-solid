@@ -9,9 +9,10 @@ import {
   qualifiesForTop10
 } from './leaderboard';
 import { PHASES } from './phases';
+import { buyShopItem, getShopState, SHOP_ITEMS } from './shop';
 import { getTextures } from './textures';
 import { TouchController, TouchModeSetting } from './touch';
-import { CharacterId, DifficultyId, InputState } from './types';
+import { CharacterId, DifficultyId, InputState, ShopItemId } from './types';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const radarCanvas = document.getElementById('radar-canvas') as HTMLCanvasElement;
@@ -26,15 +27,24 @@ const clearEl = document.getElementById('screen-clear')!;
 const gameoverEl = document.getElementById('screen-gameover')!;
 const victoryEl = document.getElementById('screen-victory')!;
 const leaderboardEl = document.getElementById('screen-leaderboard')!;
+const shopEl = document.getElementById('screen-shop')!;
 
 // Menu elements
 const characterCardsEl = document.getElementById('character-cards')!;
 const phaseCardsEl = document.getElementById('phase-cards')!;
 const btnStartPhase = document.getElementById('btn-start-phase') as HTMLButtonElement;
+const btnOpenShop = document.getElementById('btn-open-shop') as HTMLButtonElement;
+const menuWalletCountEl = document.getElementById('menu-wallet-count')!;
 const btnOpenLeaderboard = document.getElementById('btn-open-leaderboard') as HTMLButtonElement;
 const btnToggleMute = document.getElementById('btn-toggle-mute') as HTMLButtonElement;
 const menuGamepadStatus = document.getElementById('menu-gamepad-status')!;
 const menuGamepadText = document.getElementById('menu-gamepad-text')!;
+
+// Shop modal elements
+const shopWalletCountEl = document.getElementById('shop-wallet-count')!;
+const shopItemsGridEl = document.getElementById('shop-items-grid')!;
+const shopFeedbackEl = document.getElementById('shop-feedback')!;
+const btnCloseShop = document.getElementById('btn-close-shop') as HTMLButtonElement;
 
 // Leaderboard modal elements
 const lbTabsEl = document.getElementById('lb-tabs')!;
@@ -77,6 +87,7 @@ const btnNextPhase = document.getElementById('btn-next-phase') as HTMLButtonElem
 const btnClearMenu = document.getElementById('btn-clear-menu') as HTMLButtonElement;
 
 const gameoverTitleEl = document.getElementById('gameover-title')!;
+const gameoverSubEl = document.getElementById('gameover-sub')!;
 const gameoverStatsEl = document.getElementById('gameover-stats')!;
 const btnRetry = document.getElementById('btn-retry') as HTMLButtonElement;
 const btnGameoverMenu = document.getElementById('btn-gameover-menu') as HTMLButtonElement;
@@ -96,9 +107,16 @@ const hudPhaseName = document.getElementById('hud-phase-name')!;
 const hudLocation = document.getElementById('hud-location')!;
 const hudHpFill = document.getElementById('hud-hp-fill')!;
 const hudHpText = document.getElementById('hud-hp-text')!;
+const hudWolfRow = document.getElementById('hud-wolf-row')!;
+const hudWolfFill = document.getElementById('hud-wolf-fill')!;
+const hudWolfText = document.getElementById('hud-wolf-text')!;
 const hudPlates = document.getElementById('hud-plates')!;
 const hudPlatePips = Array.from(document.querySelectorAll<HTMLSpanElement>('#hud-plate-pips span'));
 const hudQubits = document.getElementById('hud-qubits')!;
+const hudWalletPill = document.getElementById('hud-wallet-pill')!;
+const hudGadgetsBar = document.getElementById('hud-gadgets-bar')!;
+const hotbarGrenadeSlot = document.getElementById('hotbar-grenade-slot')!;
+const hudGrenadeTimer = document.getElementById('hud-grenade-timer')!;
 const hudKills = document.getElementById('hud-kills')!;
 const hudScore = document.getElementById('hud-score')!;
 const hudTime = document.getElementById('hud-time')!;
@@ -133,6 +151,7 @@ try {
   // ignore
 }
 let leaderboardModalOpen = false;
+let shopModalOpen = false;
 let leaderboardTabIdx = 0;
 let lastScreen: GameScreen = 'menu';
 
@@ -219,6 +238,69 @@ function openLeaderboardModal(initialPhaseIdx = selectedPhaseIdx) {
 function closeLeaderboardModal() {
   leaderboardModalOpen = false;
   leaderboardEl.classList.add('hidden');
+}
+
+function renderShopModal(feedbackMsg = '') {
+  const st = getShopState();
+  shopWalletCountEl.textContent = String(st.wallet);
+  menuWalletCountEl.textContent = String(st.wallet);
+
+  if (feedbackMsg) {
+    shopFeedbackEl.textContent = feedbackMsg;
+    shopFeedbackEl.classList.remove('hidden');
+  } else {
+    shopFeedbackEl.classList.add('hidden');
+  }
+
+  shopItemsGridEl.innerHTML = '';
+  for (const item of SHOP_ITEMS) {
+    const owned = st.owned.includes(item.id);
+    const canAfford = st.wallet >= item.price;
+    const card = document.createElement('div');
+    card.className = `shop-item-card ${owned ? 'owned' : ''}`;
+    const durTag =
+      item.durationSec === null
+        ? '<span class="shop-item-dur perm">PERMANENTE</span>'
+        : `<span class="shop-item-dur">${item.durationSec}s / MISIÓN · [${item.hotkey}]</span>`;
+
+    card.innerHTML = `
+      <div class="shop-item-top">
+        <span class="shop-item-name">${item.icon} ${escapeHtml(item.name)}</span>
+        ${durTag}
+      </div>
+      <div class="shop-item-desc">${escapeHtml(item.description)}</div>
+      <div class="shop-item-foot">
+        <span class="shop-price">🟣 ${item.price} QUBITS</span>
+        <button class="shop-buy-btn ${owned ? 'owned-btn' : ''}" ${owned || !canAfford ? 'disabled' : ''}>
+          ${owned ? '✓ COMPRADO' : canAfford ? 'COMPRAR' : 'FALTAN QUBITS'}
+        </button>
+      </div>
+    `;
+
+    const buyBtn = card.querySelector<HTMLButtonElement>('.shop-buy-btn')!;
+    if (!owned && canAfford) {
+      buyBtn.addEventListener('click', () => {
+        game.sound.unlock();
+        const res = buyShopItem(item.id);
+        if (res.ok) {
+          game.sound.playItemPickup();
+          renderShopModal(`✓ ¡${item.name.toUpperCase()} COMPRADO!`);
+        }
+      });
+    }
+    shopItemsGridEl.appendChild(card);
+  }
+}
+
+function openShopModal() {
+  shopModalOpen = true;
+  shopEl.classList.remove('hidden');
+  renderShopModal();
+}
+
+function closeShopModal() {
+  shopModalOpen = false;
+  shopEl.classList.add('hidden');
 }
 
 function getFaceCanvasForCharacter(id: CharacterId): HTMLCanvasElement {
@@ -392,6 +474,7 @@ function updateHud(snap: HudSnapshot) {
       renderPhaseCards();
     } else {
       closeLeaderboardModal();
+      closeShopModal();
     }
     if (snap.screen !== 'playing') {
       touchController.reset();
@@ -407,6 +490,9 @@ function updateHud(snap: HudSnapshot) {
   clearEl.classList.toggle('hidden', snap.screen !== 'phase_clear');
   gameoverEl.classList.toggle('hidden', snap.screen !== 'gameover');
   victoryEl.classList.toggle('hidden', snap.screen !== 'victory');
+
+  // Wallet badge on main menu
+  menuWalletCountEl.textContent = String(snap.walletQubits);
 
   // Audio button labels
   btnToggleMute.textContent = snap.muted ? 'AUDIO: OFF' : 'AUDIO: ON';
@@ -480,7 +566,14 @@ function updateHud(snap: HudSnapshot) {
     clearStatsEl.innerHTML = buildResultHtml(snap);
   } else if (snap.screen === 'gameover') {
     const tag = snap.character.shortName;
-    gameoverTitleEl.textContent = `¿${tag}? ¡${tag}! ¡${tag}!!`;
+    if (snap.deathCause === 'lava') {
+      gameoverTitleEl.textContent = '🔥 ¡HAS CAÍDO EN LA LAVA!';
+      gameoverSubEl.textContent =
+        'Recuerda: las trampas siempre están en el mismo sitio en cada fase. ¡Sáltalas o usa el Detector de Trampas!';
+    } else {
+      gameoverTitleEl.textContent = `¿${tag}? ¡${tag}! ¡${tag}!!`;
+      gameoverSubEl.textContent = 'Has caído en los pasillos de Shadow Moses.';
+    }
     gameoverStatsEl.innerHTML = buildResultHtml(snap);
   } else if (snap.screen === 'victory') {
     victoryTitleEl.textContent = `¡ERES UNA LEYENDA, ${snap.character.name.toUpperCase()}!`;
@@ -496,16 +589,73 @@ function updateHud(snap: HudSnapshot) {
   hudHpFill.classList.toggle('low', snap.hp <= 30);
   hudHpText.textContent = `${snap.hp}`;
 
+  // Wolf Pet HP Bar directly underneath Player LIFE bar when Wolf is owned!
+  hudWolfRow.classList.toggle('hidden', !snap.hasWolf);
+  if (snap.hasWolf) {
+    const wPct = Math.max(0, Math.min(100, (snap.wolfHp / snap.wolfMaxHp) * 100));
+    hudWolfFill.style.width = `${wPct}%`;
+    hudWolfFill.classList.toggle('low', snap.wolfHp <= 30);
+    hudWolfText.textContent = snap.wolfAlive ? `${snap.wolfHp}` : 'KO';
+  }
+
   hudPlates.textContent = `${snap.platesActivated} / ${snap.platesTotal}`;
   hudPlatePips.forEach((pip, idx) => {
     pip.classList.toggle('on', idx < snap.platesActivated);
   });
   hudQubits.textContent = `${snap.qubitsCollected} / ${snap.qubitsTotal}`;
+  hudWalletPill.textContent = `CARTERA: ${snap.walletQubits}`;
+
+  // Render Owned 13-Second Shop Gadgets Bar (clickable / tappable on tablet & keyboard 5-0 / Xbox D-Pad!)
+  const ownedGadgets = snap.gadgets.filter((g) => g.owned);
+  hudGadgetsBar.classList.toggle('hidden', ownedGadgets.length === 0);
+  if (ownedGadgets.length > 0) {
+    const sig = ownedGadgets
+      .map((g) => `${g.id}:${g.used ? 1 : 0}:${g.remaining.toFixed(1)}:${g.selected ? 1 : 0}`)
+      .join('|');
+    if (hudGadgetsBar.dataset.sig !== sig) {
+      hudGadgetsBar.dataset.sig = sig;
+      hudGadgetsBar.innerHTML = '';
+      for (const g of ownedGadgets) {
+        const meta = SHOP_ITEMS.find((i) => i.id === g.id)!;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = g.remaining > 0;
+        const isSpent = g.used && !isActive;
+        btn.className = `gadget-chip ${isActive ? 'active' : isSpent ? 'used' : ''} ${
+          g.selected && !isSpent ? 'selected' : ''
+        }`;
+        const rightText = isActive
+          ? `<span class="gadget-timer">${g.remaining.toFixed(1)}s</span>`
+          : isSpent
+          ? '<span class="slot-key">USADO</span>'
+          : `<span class="gadget-key">${meta.hotkey}</span>`;
+        btn.innerHTML = `<span>${meta.icon}</span><span>${meta.shortName}</span>${rightText}`;
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          game.sound.unlock();
+          game.activateGadget(g.id as ShopItemId);
+        });
+        hudGadgetsBar.appendChild(btn);
+      }
+    }
+  }
+
+  const grenadeState = snap.gadgets.find((g) => g.id === 'grenades');
+  const grenadesActive = Boolean(grenadeState && grenadeState.remaining > 0);
+  hotbarGrenadeSlot.classList.toggle('hidden', !grenadesActive);
+  if (grenadesActive && grenadeState) {
+    hudGrenadeTimer.textContent = `${grenadeState.remaining.toFixed(1)}s`;
+  }
 
   hudKills.textContent = String(snap.kills);
   hudScore.textContent = String(snap.score);
   hudTime.textContent = formatTime(snap.elapsed);
-  hudStance.textContent = snap.crouching
+  hudStance.textContent = snap.invisible
+    ? 'INVISIBLE'
+    : snap.superSpeed
+    ? 'TURBO'
+    : snap.crouching
     ? 'SIGILO'
     : snap.sprinting
     ? 'CORRIENDO'
@@ -541,7 +691,8 @@ function updateHud(snap: HudSnapshot) {
       id === 'hands' ||
       (id === 'sword' && snap.hasSword) ||
       (id === 'socom' && snap.hasSocom) ||
-      (id === 'ration' && snap.rations > 0);
+      (id === 'ration' && snap.rations > 0) ||
+      (id === 'grenade' && grenadesActive);
     slotEl.classList.toggle('locked', !unlocked);
     slotEl.classList.toggle('active', id === snap.activeSlot);
   });
@@ -551,6 +702,11 @@ function updateHud(snap: HudSnapshot) {
 function handleMenuNav(inp: InputState) {
   const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
   const typingInInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+
+  if (shopModalOpen) {
+    if (inp.menuBack) closeShopModal();
+    return;
+  }
 
   if (leaderboardModalOpen) {
     if (inp.menuRight || inp.slotNextPressed) {
@@ -702,6 +858,8 @@ function initMusicVolume() {
 initMusicVolume();
 
 btnStartPhase.addEventListener('click', () => game.selectPhaseAndBriefing(selectedPhaseIdx));
+btnOpenShop.addEventListener('click', () => openShopModal());
+btnCloseShop.addEventListener('click', () => closeShopModal());
 btnOpenLeaderboard.addEventListener('click', () => openLeaderboardModal(selectedPhaseIdx));
 btnCloseLeaderboard.addEventListener('click', () => closeLeaderboardModal());
 btnToggleMute.addEventListener('click', () => game.toggleMute());

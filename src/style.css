@@ -137,6 +137,35 @@ body {
   background: linear-gradient(90deg, #dc2626, #f87171);
 }
 
+.wolf-row {
+  margin-top: -2px;
+  margin-bottom: 8px;
+}
+
+.wolf-label {
+  color: #60a5fa;
+  font-size: 11px;
+}
+
+.wolf-bar-outer {
+  height: 12px;
+  border-color: #60a5fa;
+}
+
+.wolf-fill {
+  background: linear-gradient(90deg, #2563eb, #60a5fa);
+}
+
+.wallet-pill {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 2px 6px;
+  background: rgba(147, 51, 234, 0.35);
+  border: 1px solid #c084fc;
+  color: #f3e8ff;
+  font-weight: 700;
+}
+
 .life-num {
   font-size: 13px;
   min-width: 30px;
@@ -360,6 +389,9 @@ body {
 .dot.red {
   background: #ef4444;
 }
+.dot.blue {
+  background: #60a5fa;
+}
 
 .gamepad-pill {
   width: 100%;
@@ -453,6 +485,60 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 6px;
+}
+
+.gadgets-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.gadget-chip {
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  background: rgba(10, 22, 28, 0.88);
+  border: 2px solid #35525c;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gadget-chip.selected {
+  border-color: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
+}
+
+.gadget-chip.active {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.35);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.55);
+}
+
+.gadget-chip.used {
+  opacity: 0.4;
+  border-color: #334155;
+  cursor: default;
+}
+
+.gadget-key {
+  font-size: 9px;
+  padding: 1px 4px;
+  background: #173430;
+  border: 1px solid var(--mgs-green);
+  color: #a7f3d0;
+}
+
+.gadget-timer {
+  color: #fde047;
+  font-size: 11px;
 }
 
 .hotbar {
@@ -944,6 +1030,148 @@ body {
 
 .btn.secondary:hover {
   background: rgba(26, 62, 68, 0.95);
+}
+
+.btn.shop-btn {
+  border-color: #c084fc;
+  background: rgba(88, 28, 135, 0.72);
+  color: #f3e8ff;
+}
+
+.btn.shop-btn:hover {
+  background: rgba(126, 34, 206, 0.88);
+  box-shadow: 0 0 14px rgba(192, 132, 252, 0.55);
+}
+
+.shop-modal {
+  width: min(760px, 100%) !important;
+}
+
+.shop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.shop-wallet-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(88, 28, 135, 0.45);
+  border: 2px solid #c084fc;
+  font-size: 13px;
+  color: #f3e8ff;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  text-align: left;
+  margin: 12px 0;
+}
+
+.shop-item-card {
+  background: rgba(12, 25, 32, 0.92);
+  border: 2px solid #2b444d;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.shop-item-card.owned {
+  border-color: #34d399;
+  background: rgba(14, 54, 42, 0.75);
+}
+
+.shop-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.shop-item-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.shop-item-dur {
+  font-size: 10px;
+  padding: 1px 6px;
+  background: rgba(250, 204, 21, 0.2);
+  border: 1px solid #facc15;
+  color: #fef08a;
+  font-weight: 700;
+}
+
+.shop-item-dur.perm {
+  background: rgba(96, 165, 250, 0.24);
+  border-color: #60a5fa;
+  color: #dbeafe;
+}
+
+.shop-item-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #a6c4c2;
+  flex: 1;
+}
+
+.shop-item-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.shop-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e9d5ff;
+}
+
+.shop-buy-btn {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border: 2px solid #c084fc;
+  background: #7e22ce;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.shop-buy-btn:hover:not(:disabled) {
+  background: #9333ea;
+}
+
+.shop-buy-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.shop-buy-btn.owned-btn {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.25);
+  color: #a7f3d0;
+  opacity: 1;
+}
+
+.shop-feedback {
+  margin-top: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid #34d399;
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
 }
 
 .btn.danger {
