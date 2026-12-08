@@ -17,6 +17,7 @@ import { CharacterId, DifficultyId, InputState, ShopItemId } from './types';
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const radarCanvas = document.getElementById('radar-canvas') as HTMLCanvasElement;
 const damageVignette = document.getElementById('damage-vignette') as HTMLDivElement;
+const shieldVignette = document.getElementById('shield-vignette') as HTMLDivElement;
 
 // Screens
 const hudEl = document.getElementById('hud')!;
@@ -580,6 +581,8 @@ function updateHud(snap: HudSnapshot) {
     victoryStatsEl.innerHTML = buildResultHtml(snap);
   }
 
+  shieldVignette.classList.toggle('active', snap.screen === 'playing' && snap.shielded);
+
   if (snap.screen !== 'playing') return;
 
   // Live Playing HUD
@@ -651,7 +654,9 @@ function updateHud(snap: HudSnapshot) {
   hudKills.textContent = String(snap.kills);
   hudScore.textContent = String(snap.score);
   hudTime.textContent = formatTime(snap.elapsed);
-  hudStance.textContent = snap.invisible
+  hudStance.textContent = snap.shielded
+    ? '🛡️ ESCUDO'
+    : snap.invisible
     ? 'INVISIBLE'
     : snap.superSpeed
     ? 'TURBO'

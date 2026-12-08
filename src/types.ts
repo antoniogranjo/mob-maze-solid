@@ -25,6 +25,7 @@ export type ShopItemId =
   | 'tactical_ration'
   | 'invisibility'
   | 'super_speed'
+  | 'shield'
   | 'wolf';
 
 export interface ShopItemConfig {

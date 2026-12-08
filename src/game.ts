@@ -182,6 +182,7 @@ export interface HudSnapshot {
   gadgets: GadgetHudState[];
   invisible: boolean;
   superSpeed: boolean;
+  shielded: boolean;
   deathCause: 'enemy' | 'lava';
   hasSword: boolean;
   hasSocom: boolean;
@@ -215,6 +216,7 @@ export class MobMazeSolidGame {
   private snowPoints: THREE.Points | null = null;
 
   private playerModel: AnimatedHumanoid;
+  private shieldAura: THREE.Mesh;
   private fpRig: FirstPersonRig;
   private thirdPersonSword: THREE.Group;
   private thirdPersonSocom: THREE.Group;
@@ -287,6 +289,7 @@ export class MobMazeSolidGame {
     tactical_ration: 0,
     invisibility: 0,
     super_speed: 0,
+    shield: 0,
     wolf: 0
   };
   private gadgetUsed: Record<ShopItemId, boolean> = {
@@ -296,6 +299,7 @@ export class MobMazeSolidGame {
     tactical_ration: false,
     invisibility: false,
     super_speed: false,
+    shield: false,
     wolf: false
   };
   private selectedGadgetIdx = 0;
@@ -372,6 +376,19 @@ export class MobMazeSolidGame {
       this.thirdPersonRation
     );
     this.scene.add(this.playerModel.root);
+
+    // 3D Energy Shield Aura (visible around character during 13s Shield ability!)
+    this.shieldAura = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 2.08, 1.18),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.72
+      })
+    );
+    this.shieldAura.visible = false;
+    this.scene.add(this.shieldAura);
 
     // First-person rig attached to camera
     this.fpRig = createFirstPersonRig();
@@ -931,6 +948,8 @@ export class MobMazeSolidGame {
       this.showToast('👻 ¡CAMUFLAJE ÓPTICO ACTIVO 13s! ERES INVISIBLE', '#a78bfa', 2.6);
     } else if (id === 'super_speed') {
       this.showToast('⚡ ¡SUPER VELOCIDAD ACTIVA 13s!', '#38bdf8', 2.4);
+    } else if (id === 'shield') {
+      this.showToast('🛡️ ¡ESCUDO ACTIVO 13s! INMUNE A ENEMIGOS', '#38bdf8', 2.6);
     } else if (id === 'trap_detector') {
       this.showToast('🔥 ¡DETECTOR DE TRAMPAS ACTIVO 13s! SALTA LA LAVA', '#fb923c', 2.6);
     } else if (id === 'secret_detector') {
@@ -1086,6 +1105,16 @@ export class MobMazeSolidGame {
 
   private damagePlayer(amount: number, knockX = 0, knockZ = 0) {
     if (this.invulnTimer > 0 || this.screen !== 'playing') return;
+
+    // 13-second Shield ability completely protects from all enemy attacks (0 damage!)
+    if (this.gadgetRemaining.shield > 0) {
+      this.invulnTimer = 0.45;
+      this.sound.playCodecBeep();
+      this.input.rumble(0.22, 0.35, 80);
+      this.spawnParticles(this.px, this.py + 1.1, this.pz, 0x38bdf8, 12, 3.6);
+      this.showToast('🛡️ ¡ESCUDO BLOQUEÓ EL ATAQUE! (0 DAÑO)', '#38bdf8', 1.2);
+      return;
+    }
 
     // Blocking with Sword (LT / Right Click) halves damage!
     let finalDmg = amount;
@@ -1373,6 +1402,8 @@ export class MobMazeSolidGame {
             this.showToast('GRANADAS AGOTADAS (13s)', '#94a3b8', 1.6);
           } else if (gid === 'super_speed') {
             this.showToast('SUPER VELOCIDAD AGOTADA', '#94a3b8', 1.5);
+          } else if (gid === 'shield') {
+            this.showToast('🛡️ ESCUDO AGOTADO (13s)', '#94a3b8', 1.6);
           }
         }
       }
@@ -2096,6 +2127,14 @@ export class MobMazeSolidGame {
       this.playerModel.bandanaTails.rotation.x = 0.2 + Math.sin(this.elapsed * 5 + this.walkCycle) * 0.18 + (this.sprinting ? 0.4 : 0);
     }
 
+    // Update 3D Energy Shield Aura position & rotation (visible in 3rd person!)
+    const shieldOn = this.gadgetRemaining.shield > 0 && this.screen === 'playing';
+    this.shieldAura.visible = shieldOn && this.cameraMode === 'third';
+    if (this.shieldAura.visible) {
+      this.shieldAura.position.set(this.px, this.py + 1.04, this.pz);
+      this.shieldAura.rotation.y = this.elapsed * 1.8;
+    }
+
     if (this.cameraMode === 'first') {
       this.camera.position.set(this.px + shakeX, this.py + eyeH + bob + shakeY, this.pz);
       this.camera.rotation.order = 'YXZ';
@@ -2179,6 +2218,7 @@ export class MobMazeSolidGame {
     this.updateSnow(dt);
 
     // Show selected playable character standing proudly in Shadow Moses!
+    this.shieldAura.visible = false;
     const useSwordPreview =
       this.characterId === 'ninja' || this.characterId === 'steve' || this.characterId === 'alex';
     this.playerModel.root.visible = true;
@@ -2238,6 +2278,7 @@ export class MobMazeSolidGame {
       gadgets,
       invisible: this.gadgetRemaining.invisibility > 0,
       superSpeed: this.gadgetRemaining.super_speed > 0,
+      shielded: this.gadgetRemaining.shield > 0,
       deathCause: this.deathCause,
       hasSword: this.hasSword,
       hasSocom: this.hasSocom,

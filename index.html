@@ -11,12 +11,15 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Mob Maze Solid" />
     <meta name="theme-color" content="#060b10" />
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <link rel="apple-touch-icon" href="./icon.png" />
     <link rel="manifest" href="./manifest.json" />
-    <title>Mob Maze Solid v0.2 — Shadow Moses Edition</title>
+    <title>Mob Maze Solid v0.3 — Shadow Moses Edition</title>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
     <div id="damage-vignette"></div>
+    <div id="shield-vignette"></div>
     <div id="scanlines"></div>
 
     <!-- IN-GAME HUD -->
@@ -187,7 +190,7 @@
       <div class="menu-shell">
         <div class="menu-left">
           <div class="mgs-tag">TACTICAL BLOCK ESPIONAGE ACTION</div>
-          <h1 class="game-title">MOB MAZE <span>SOLID</span> <span class="version-badge">v0.2</span></h1>
+          <h1 class="game-title">MOB MAZE <span>SOLID</span> <span class="version-badge">v0.3</span></h1>
           <p class="game-subtitle">
             Solid Snake (PSX · estilo Minecraft) en los laberintos pixelados de Shadow Moses.
             <strong>Pisa las 8 placas de presión</strong> para superar cada fase mientras recoges
@@ -393,7 +396,7 @@
           </div>
         </div>
         <p class="modal-sub">
-          Todos los gadgets y habilidades duran <strong>13 segundos por misión</strong> (actívalos con teclas <strong>5-0</strong>, <strong>D-Pad ←/→ + ↓</strong> en Xbox o tocándolos en tablet). El <strong>Lobo de Minecraft</strong> te acompaña toda la misión.
+          Todos los gadgets y habilidades duran <strong>13 segundos por misión</strong> (actívalos con teclas <strong>5-0 / F</strong>, <strong>D-Pad ←/→ + ↓</strong> en Xbox o tocándolos en tablet). El <strong>Lobo de Minecraft</strong> te acompaña toda la misión.
         </p>
         <div id="shop-items-grid" class="shop-grid"></div>
         <div id="shop-feedback" class="shop-feedback hidden"></div>

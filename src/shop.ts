@@ -8,7 +8,7 @@ export const SHOP_ITEMS: ShopItemConfig[] = [
     name: 'Detector de Puertas Secretas',
     shortName: 'PUERTAS',
     icon: '🚪',
-    price: 8,
+    price: 270,
     durationSec: GADGET_DURATION_SEC,
     hotkey: '5',
     description: 'Revela constantemente las puertas secretas ocultas en las paredes durante 13 s.'
@@ -18,7 +18,7 @@ export const SHOP_ITEMS: ShopItemConfig[] = [
     name: 'Detector de Trampas',
     shortName: 'TRAMPAS',
     icon: '🔥',
-    price: 8,
+    price: 320,
     durationSec: GADGET_DURATION_SEC,
     hotkey: '6',
     description: 'Ilumina todas las trampas de lava del suelo durante 13 s para saltarlas sin caer.'
@@ -28,7 +28,7 @@ export const SHOP_ITEMS: ShopItemConfig[] = [
     name: 'Granadas Tácticas',
     shortName: 'GRANADAS',
     icon: '💣',
-    price: 12,
+    price: 520,
     durationSec: GADGET_DURATION_SEC,
     hotkey: '7',
     description: 'Activa granadas explosivas durante 13 s (95 de daño en área, mucho más que la SOCOM).'
@@ -38,7 +38,7 @@ export const SHOP_ITEMS: ShopItemConfig[] = [
     name: 'Ración Táctica Pro',
     shortName: 'RACIÓN+',
     icon: '🍱',
-    price: 10,
+    price: 410,
     durationSec: GADGET_DURATION_SEC,
     hotkey: '8',
     description: 'Cura +35 HP al instante y regenera salud continuamente durante 13 s.'
@@ -48,7 +48,7 @@ export const SHOP_ITEMS: ShopItemConfig[] = [
     name: 'Invisibilidad (Camuflaje)',
     shortName: 'INVISIBLE',
     icon: '👻',
-    price: 16,
+    price: 730,
     durationSec: GADGET_DURATION_SEC,
     hotkey: '9',
     description: 'Camuflaje óptico durante 13 s: Zombies, Creepers y Esqueletos no te ven ni te atacan.'
@@ -58,17 +58,27 @@ export const SHOP_ITEMS: ShopItemConfig[] = [
     name: 'Super Velocidad',
     shortName: 'TURBO',
     icon: '⚡',
-    price: 14,
+    price: 620,
     durationSec: GADGET_DURATION_SEC,
     hotkey: '0',
     description: 'Aumenta muchísimo tu velocidad y salto durante 13 s. Ideal para récords Top 10.'
+  },
+  {
+    id: 'shield',
+    name: 'Escudo de Energía',
+    shortName: 'ESCUDO',
+    icon: '🛡️',
+    price: 575,
+    durationSec: GADGET_DURATION_SEC,
+    hotkey: 'F',
+    description: 'Te protege de todos los enemigos durante 13 s: aunque te ataquen no te hacen ningún daño.'
   },
   {
     id: 'wolf',
     name: 'Lobo de Minecraft (Mascota)',
     shortName: 'LOBO',
     icon: '🐺',
-    price: 20,
+    price: 845,
     durationSec: null,
     hotkey: 'AUTO',
     description: 'Tu mascota permanente toda la misión: te sigue, muerde a los enemigos y tiene su propia vida.'
@@ -81,7 +91,8 @@ export const ACTIVE_GADGET_ORDER: ShopItemId[] = [
   'grenades',
   'tactical_ration',
   'invisibility',
-  'super_speed'
+  'super_speed',
+  'shield'
 ];
 
 interface ShopState {

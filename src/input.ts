@@ -389,6 +389,7 @@ export class InputManager {
     if (this.keyJustPressed('Digit8')) gadgetDirect = 3;
     if (this.keyJustPressed('Digit9')) gadgetDirect = 4;
     if (this.keyJustPressed('Digit0')) gadgetDirect = 5;
+    if (this.keyJustPressed('KeyF')) gadgetDirect = 6;
 
     // Camera toggle: F5 / V / D-Pad Up (12) / View-Back (8) / Tablet Camera button
     const toggleCameraPressed =
